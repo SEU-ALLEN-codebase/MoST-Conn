@@ -4,7 +4,7 @@
 横轴 = 100 * count(C_ij != 0, i != j) / [n * (n - 1)]。
 纵轴 = mean(G_ij, i != j)，包括连接为零的脑区对。
 沿用原脚本的有向计数：i→j 和 j→i 分别计数，两个轴均排除对角线。
-不足两个脑区的大区不绘制；ALL、Unknown、Other 不参与散点和回归。
+不足两个脑区的大区不绘制；ALL、Unknown、Other 不参与散点和相关分析。
 直接运行即可生成 PNG、汇总 CSV 和统计 JSON；可在 main() 修改路径。
 脚本独立运行，不依赖原绘图脚本。依赖 numpy/pandas/scipy/matplotlib。
 """
@@ -21,9 +21,10 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-FONT_SIZE = 44
-TITLE_SIZE = 54
-TICK_SIZE = 42
+FONT_SIZE = 66
+REGION_LABEL_SIZE = 54
+TITLE_SIZE = 78
+TICK_SIZE = 64
 STRUCTURES = {
     'Cerebral cortex': ('Isocortex', 'OLF', 'HPF', 'CTXsp'),
     'Cerebral nuclei': ('STR', 'PAL'),
@@ -65,19 +66,10 @@ def load_groups(labels, anatomy_config_path, anatomy_tree_path):
 
 def correlation_statistics(frame):
     x, y = frame.nonzero_percentage.to_numpy(), frame.mean_correlation.to_numpy()
-    result = dict(n=len(frame), pearson_r=None, pearson_p=None,
-                  linear_fit=None)
+    result = dict(n=len(frame), pearson_r=None, pearson_p=None)
     if len(x) >= 2 and np.ptp(x) > 0 and np.ptp(y) > 0:
         pearson = stats.pearsonr(x, y)
         result.update(pearson_r=float(pearson.statistic), pearson_p=float(pearson.pvalue))
-    if len(x) >= 2 and np.ptp(x) > 0:
-        fit = stats.linregress(x, y)
-        result['linear_fit'] = dict(
-            method='ordinary least squares; equal weight per structure',
-            slope=float(fit.slope), intercept=float(fit.intercept),
-            r_squared=float(fit.rvalue ** 2) if np.ptp(y) > 0 else None,
-            p_value=float(fit.pvalue) if np.isfinite(fit.pvalue) else None,
-            slope_stderr=float(fit.stderr) if np.isfinite(fit.stderr) else None)
     return result
 
 
@@ -102,28 +94,26 @@ def draw(ax, frame, result, subtitle, color, xlim, ylim, xticks, yticks):
         text = f"Pearson = {result['pearson_r']:.4f} (p = {result['pearson_p']:.4f})"
     else:
         text = 'Pearson correlation unavailable'
-    fit = result['linear_fit']
-    if fit is not None:
+    # 保留线性拟合虚线；统计注释仅显示 Pearson 和 p 值。
+    if len(x) >= 2 and np.ptp(x) > 0:
+        fit = stats.linregress(x, y)
         fit_x = np.linspace(x.min(), x.max(), 200)
-        ax.plot(fit_x, fit['slope'] * fit_x + fit['intercept'],
+        ax.plot(fit_x, fit.slope * fit_x + fit.intercept,
                 color='#333333', linewidth=3, linestyle='--', zorder=2)
-        r_squared = f"{fit['r_squared']:.4f}" if fit['r_squared'] is not None else 'N/A'
-        text += (f"\nLinear fit: y = {fit['slope']:.5f}x {fit['intercept']:+.4f}"
-                 f";  R² = {r_squared}")
     from matplotlib.lines import Line2D
-    color_handles = [Line2D([], [], marker='o', linestyle='', markersize=21,
+    color_handles = [Line2D([], [], marker='o', linestyle='', markersize=30,
                            markerfacecolor=c, markeredgecolor='#333333', label=name)
                      for name, c in STRUCTURE_COLORS.items()]
     color_legend = ax.legend(handles=color_handles, title='Major structures',
                             loc='upper left', bbox_to_anchor=(1.02, 1.0),
-                            fontsize=38, title_fontsize=40, frameon=False, labelspacing=.8)
+                            fontsize=58, title_fontsize=62, frameon=False, labelspacing=.8)
     ax.add_artist(color_legend)
     count_examples = (10, 100, 500, 1000)
     size_handles = [ax.scatter([], [], s=float(marker_area(n)), color='#999999',
                               edgecolors='#333333', label=f'{n:,}') for n in count_examples]
     size_legend = ax.legend(handles=size_handles, title='Intra-structure pairs',
-                           loc='upper left', bbox_to_anchor=(1.02, .52),
-                           fontsize=38, title_fontsize=40, frameon=False, labelspacing=1.0)
+                           loc='upper left', bbox_to_anchor=(1.02, .47),
+                           fontsize=58, title_fontsize=62, frameon=False, labelspacing=1.0)
     ax.add_artist(size_legend)
     ax.text(.98, .03, text, transform=ax.transAxes, ha='right', va='bottom', fontsize=FONT_SIZE)
     ax.set_xticks(xticks)
@@ -131,7 +121,7 @@ def draw(ax, frame, result, subtitle, color, xlim, ylim, xticks, yticks):
     ax.set(xlim=xlim, ylim=ylim,
            xlabel='Nonzero connectivity (%)', ylabel='Transcriptomic similarity',
            title='Intra-structure connectivity  density vs transcriptomic similarity')
-    ax.set_title(ax.get_title(), y=1.07, pad=20)
+    ax.set_title(ax.get_title(), x=.65, y=1.07, pad=20)
     ax.spines['top'].set_visible(False)
     ax.spines['right'].set_visible(False)
     for side in ('left', 'bottom'):
@@ -149,7 +139,7 @@ def place_labels(fig, axes):
     from matplotlib.font_manager import FontProperties
     fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
-    font = FontProperties(family='DejaVu Sans', size=FONT_SIZE)
+    font = FontProperties(family='DejaVu Sans', size=REGION_LABEL_SIZE)
     scale = fig.dpi / 72
     for ax in axes:
         obstacles = [t.get_window_extent(renderer).padded(5 * scale) for t in ax.texts]
@@ -166,7 +156,7 @@ def place_labels(fig, axes):
         # 长标签优先，短标签更容易找到空位。
         for name, point, original in sorted(points, key=lambda item: -len(item[0])):
             width, height, descent = renderer.get_text_width_height_descent(name, font, ismath=False)
-            height = max(height + descent, FONT_SIZE * scale)
+            height = max(height + descent, REGION_LABEL_SIZE * scale)
             selected = None
             for radius in range(0, 241, 8):
                 for angle in (0, 45, -45, 90, -90, 135, -135, 180):
@@ -189,7 +179,7 @@ def place_labels(fig, axes):
                 raise RuntimeError(f'无法为 {name} 安排无重叠标签，请增大画布。')
             cx, cy, box = selected
             location = ax.transData.inverted().transform((cx, cy))
-            label = ax.text(*location, name, fontsize=FONT_SIZE, ha='center', va='center', zorder=5)
+            label = ax.text(*location, name, fontsize=REGION_LABEL_SIZE, ha='center', va='center', zorder=5)
             ax.annotate('', xy=original, xytext=location,
                         arrowprops=dict(arrowstyle='-', color='#888888', lw=.7,
                                         shrinkA=10, shrinkB=ax._point_radii[name]), zorder=2)
@@ -246,12 +236,12 @@ def main():
     plt.rcParams.update({'font.family': 'DejaVu Sans', 'font.size': FONT_SIZE,
                          'axes.titlesize': TITLE_SIZE, 'axes.labelsize': FONT_SIZE,
                          'xtick.labelsize': TICK_SIZE, 'ytick.labelsize': TICK_SIZE})
-    fig, ax = plt.subplots(figsize=(36, 16))
+    fig, ax = plt.subplots(figsize=(40, 20))
     draw(ax, frame, result, 'Gene mean: all internal pairs; directed pairs; diagonal excluded',
          '#479bbd', xlim, ylim, xticks, yticks)
     from matplotlib.ticker import PercentFormatter
     ax.xaxis.set_major_formatter(PercentFormatter(xmax=100, decimals=0))
-    fig.subplots_adjust(left=.08, right=.70, bottom=.15, top=.83)
+    fig.subplots_adjust(left=.10, right=.66, bottom=.15, top=.83)
     place_labels(fig, [ax])
     output_dir.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_dir / 'nonzero_percentage_vs_gene_similarity.png', dpi=600)

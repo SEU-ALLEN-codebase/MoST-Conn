@@ -19,9 +19,10 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-FONT_SIZE = 52
-TITLE_SIZE = 64
-TICK_SIZE = 50
+FONT_SIZE = 66
+REGION_LABEL_SIZE = 52
+TITLE_SIZE = 80
+TICK_SIZE = 63
 
 VERSIONS = ('positive', 'strong')
 STRUCTURES = {
@@ -32,7 +33,7 @@ STRUCTURES = {
 }
 STRUCTURE_COLORS = dict(zip(STRUCTURES, ('#477ba4', '#65936a', '#a478aa', '#c28b52')))
 REGION_STRUCTURE = {region: name for name, regions in STRUCTURES.items() for region in regions}
-GENE_REFERENCE = .82
+GENE_REFERENCE = .817
 
 
 def marker_area(n):
@@ -110,7 +111,6 @@ def data_axis(values):
 
 
 def draw(ax, connected, strong, result, threshold):
-    from matplotlib.patches import Rectangle
     from matplotlib.lines import Line2D
     from matplotlib.colors import to_rgb
     raw_threshold = threshold
@@ -119,15 +119,10 @@ def draw(ax, connected, strong, result, threshold):
     all_y = np.r_[connected.mean_correlation, strong.mean_correlation, GENE_REFERENCE]
     span = max(float(np.ptp(all_x)), .01)
     xlim = (all_x.min()-.10*span, all_x.max()+.16*span)
-    ylim = (min(all_y.min()-.06, .76), 1.08)
-    for xa, xb, ya, yb, color in (
-        (xlim[0], threshold, GENE_REFERENCE, ylim[1], '#dcebe9'),
-        (threshold, xlim[1], GENE_REFERENCE, ylim[1], '#e4ebda'),
-        (xlim[0], threshold, ylim[0], GENE_REFERENCE, '#e6e6ed'),
-        (threshold, xlim[1], ylim[0], GENE_REFERENCE, '#f4e5dc')):
-        ax.add_patch(Rectangle((xa, ya), xb-xa, yb-ya, facecolor=color, alpha=.32, zorder=0))
-    ax.axvline(threshold, color='#666666', ls='--', lw=2.6, zorder=1)
-    ax.axhline(GENE_REFERENCE, color='#666666', ls='--', lw=2.6, zorder=1)
+    ylim = (min(all_y.min()-.12, .76), 1.08)
+    ax.set_facecolor('white')
+    ax.axvline(threshold, color='#e76f51', ls='--', lw=4.5, zorder=1)
+    ax.axhline(GENE_REFERENCE, color='#333333', ls='--', lw=4.5, zorder=1)
     labels = []
     radii = {}
     for row in connected.itertuples():
@@ -144,41 +139,41 @@ def draw(ax, connected, strong, result, threshold):
         ax.annotate('', xy=(end.mean_ln_connectivity, end.mean_correlation),
                     xytext=(row.mean_ln_connectivity, row.mean_correlation),
                     arrowprops=dict(arrowstyle='-|>', color=color, lw=2.5, alpha=.45,
-                                    mutation_scale=25, shrinkA=np.sqrt(area)/2+1, shrinkB=9),
+                                    mutation_scale=25, shrinkA=np.sqrt(area)/2+1, shrinkB=15),
                     zorder=2)
-        ax.scatter(end.mean_ln_connectivity, end.mean_correlation, s=220,
+        ax.scatter(end.mean_ln_connectivity, end.mean_correlation, s=600,
                    facecolor='white', edgecolor=tuple(v*.65 for v in to_rgb(color)), linewidth=4.2, zorder=4)
     ax._strong_endpoints = list(zip(strong.mean_ln_connectivity, strong.mean_correlation))
     ax._region_labels = labels
     ax._point_radii = radii
     ax.set(xlim=xlim, ylim=ylim, xlabel='Mean ln(connectivity strength)',
            ylabel='Mean transcriptomic similarity')
-    ax.set_title('Connected pairs: shifts to strongly connected centroids', pad=125)
+    ax.set_title('Connected pairs: shifts to\nstrongly connected centroids', pad=125)
     text = (f"Pearson = {result['pearson_r']:.4f} (p = {result['pearson_p']:.4f})"
             if result['pearson_r'] is not None else 'Pearson unavailable')
     ax.text(0, 1.025, text, transform=ax.transAxes, fontsize=FONT_SIZE, va='bottom')
-    ax.text(.99, 1.025, f"Raw threshold = {raw_threshold:.3f}; ln = {threshold:.3f}",
-            transform=ax.transAxes, fontsize=35, ha='right', va='bottom')
-    ax.text(.012, GENE_REFERENCE, 'Similarity reference = 0.82',
-            transform=ax.get_yaxis_transform(), ha='left', va='bottom', fontsize=35,
-            bbox=dict(facecolor='white', edgecolor='none', alpha=.8))
+    # ax.text(.99, 1.025, f"Connectivity threshold = {threshold:.3f}",
+    #         transform=ax.transAxes, fontsize=44, ha='right', va='bottom')
+    # ax.text(.012, GENE_REFERENCE, 'Transcriptomic threshold = 0.817',
+    #         transform=ax.get_yaxis_transform(), ha='left', va='bottom', fontsize=44,
+    #         bbox=dict(facecolor='white', edgecolor='none', alpha=.8))
     for left, top, text in (
-        (True, True, 'High similarity /\nLow strength'),
+        (True, True, 'High similarity /Low strength'),
         (False, True, 'High similarity /\nHigh strength'),
-        (True, False, 'Low similarity /\nLow strength'),
+        (True, False, 'Low similarity /Low strength'),
         (False, False, 'Low similarity /\nHigh strength')):
         xpos = (xlim[0]+threshold)/2 if left else (threshold+xlim[1])/2
         ypos = ylim[1]-.008 if top else ylim[0]+.008
         ax.text(xpos, ypos, text, ha='center', va='top' if top else 'bottom',
-                fontsize=44, color='#555555', zorder=1)
+                fontsize=55, color='#555555', zorder=1)
     state_handles = [Line2D([], [], marker='o', linestyle='', color='#555555', markersize=18,
                             label='Connected centroid'),
                      Line2D([], [], marker='o', linestyle='', markeredgecolor='#333333', markeredgewidth=3,
-                            markerfacecolor='white', markersize=16, label='Strong centroid')]
+                            markerfacecolor='white', markersize=25, label='Strong centroid')]
     ax.legend(handles=state_handles, loc='upper left', bbox_to_anchor=(.005, .29),
-              fontsize=39, frameon=False, labelspacing=.25)
-    ax.text(.02, .18, 'Arrows: Connected → Strong',
-            transform=ax.transAxes, fontsize=35, va='top')
+              fontsize=49, frameon=False, labelspacing=.25)
+    ax.text(.02, .14, 'Arrows: Connected → Strong',
+            transform=ax.transAxes, fontsize=44, va='top')
     ax.spines[['top', 'right']].set_visible(False)
     for side in ('left', 'bottom'):
         ax.spines[side].set_linewidth(3)
@@ -192,7 +187,7 @@ def place_labels(fig, axes):
     from matplotlib.font_manager import FontProperties
     fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
-    font = FontProperties(family='DejaVu Sans', size=FONT_SIZE)
+    font = FontProperties(family='DejaVu Sans', size=REGION_LABEL_SIZE)
     scale = fig.dpi / 72
     for ax in axes:
         obstacles = [t.get_window_extent(renderer).padded(5 * scale) for t in ax.texts if t.get_text()]
@@ -205,13 +200,13 @@ def place_labels(fig, axes):
                        for name, pt, _ in points]
         for xy in ax._strong_endpoints:
             pt = ax.transData.transform(xy)
-            point_boxes.append(Bbox.from_bounds(pt[0]-11*scale, pt[1]-11*scale, 22*scale, 22*scale))
+            point_boxes.append(Bbox.from_bounds(pt[0]-16*scale, pt[1]-16*scale, 32*scale, 32*scale))
         labels = []
         boundary = ax.get_window_extent(renderer)
         # 长标签优先，短标签更容易找到空位。
         for name, point, original in sorted(points, key=lambda item: -len(item[0])):
             width, height, descent = renderer.get_text_width_height_descent(name, font, ismath=False)
-            height = max(height + descent, FONT_SIZE * scale)
+            height = max(height + descent, REGION_LABEL_SIZE * scale)
             selected = None
             for radius in range(0, 241, 8):
                 for angle in (0, 45, -45, 90, -90, 135, -135, 180):
@@ -234,7 +229,7 @@ def place_labels(fig, axes):
                 raise RuntimeError(f'无法为 {name} 安排无重叠标签，请增大画布。')
             cx, cy, box = selected
             location = ax.transData.inverted().transform((cx, cy))
-            label = ax.text(*location, name, fontsize=FONT_SIZE, ha='center', va='center', zorder=5)
+            label = ax.text(*location, name, fontsize=REGION_LABEL_SIZE, ha='center', va='center', zorder=5)
             ax.annotate('', xy=original, xytext=location,
                         arrowprops=dict(arrowstyle='-', color='#888888', lw=.7,
                                         shrinkA=10, shrinkB=ax._point_radii[name]), zorder=2)
@@ -275,12 +270,13 @@ def main():
     result = correlation_statistics(connected)
     output = output_dir
     output.mkdir(parents=True, exist_ok=True)
-    plt.rcParams.update({'font.family': 'DejaVu Sans', 'font.size': FONT_SIZE,
+    plt.rcParams.update({'figure.facecolor': 'white', 'axes.facecolor': 'white',
+                         'savefig.facecolor': 'white', 'savefig.transparent': False, 'font.family': 'DejaVu Sans', 'font.size': FONT_SIZE,
                          'axes.titlesize': TITLE_SIZE, 'axes.labelsize': FONT_SIZE,
                          'xtick.labelsize': TICK_SIZE, 'ytick.labelsize': TICK_SIZE})
-    fig, ax = plt.subplots(figsize=(40, 22))
+    fig, ax = plt.subplots(figsize=(32, 22))
     draw(ax, connected, strong, result, threshold)
-    fig.subplots_adjust(left=.075, right=.72, bottom=.10, top=.84)
+    fig.subplots_adjust(left=.115, right=.97, bottom=.12, top=.78)
     place_labels(fig, [ax])
     for suffix, dpi in (('.png', 600), ('_preview.png', 100), ('.pdf', 100)):
         fig.savefig(output / ('connectivity_vs_correlation_connected_shifts' + suffix), dpi=dpi)

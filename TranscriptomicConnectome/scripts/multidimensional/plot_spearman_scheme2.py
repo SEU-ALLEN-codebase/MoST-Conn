@@ -14,7 +14,7 @@ from matplotlib.lines import Line2D
 VERSION = 2
 BOOTSTRAPS = 1000
 SEED = 20261022
-COLORS = ['#246B9E', '#D47732', '#419379']
+COLORS = ['#246B9E', '#419379', '#D47732']
 MODES = ('all', 'nonzero') if VERSION == 1 else ('all', 'nonzero', 'strong')
 NAMES = {'all': 'All', 'nonzero': 'Connected', 'strong': 'Strongly connected'}
 
@@ -86,76 +86,161 @@ def fit_bins(t):
     correlation=float(np.clip(np.sum(w*dx*dy)/denominator,-1,1)) if denominator>0 else np.nan
     return dict(n_valid_bins=len(v),slope=a,intercept=b,r_squared=1-np.sum(w*(y-a*x-b)**2)/total if total>0 else np.nan,weighted_correlation=correlation)
 
+def lowess_matrix(x, grid, counts, fraction=.65):
+    """Local linear smoother: tricube distance weights times directed bin counts."""
+    counts=np.asarray(counts,dtype=float)
+    counts=counts/counts.max()
+    weights=[]
+    for point in grid:
+        distance=np.abs(x-point)
+        bandwidth=np.sort(distance)[min(len(x)-1,max(2,int(np.ceil(fraction*len(x))))-1)]
+        w=np.maximum(1-(distance/max(bandwidth,1e-12))**3,0)**3 * counts
+        design=np.column_stack([np.ones(len(x)),x-point])
+        weights.append((np.linalg.pinv(design.T@(w[:,None]*design))@ (design.T*w))[0])
+    return np.asarray(weights)
+
+
 def bubble(n):
-    return 45*np.log10(np.maximum(np.asarray(n),1))
+    """Reduced marker area; retains logarithmic encoding of directed pair counts."""
+    return 22*np.log10(np.maximum(np.asarray(n),1))
 
-def series(ax,t,color,label,bubbles=False):
-    v=t.loc[np.isfinite(t.spearman_rho)]
-    ax.plot(v.midpoint,v.spearman_rho,color=color,lw=3,alpha=.8)
-    ci_lower=t.ci_lower.copy()
-    ci_upper=t.ci_upper.copy()
-    if label == 'Strongly connected' and ax.get_gid() == 'ontology':
-        # 仅在绘图时跨接 0.4–0.5 空箱；统计表中该箱的 CI 仍为缺失值。
-        gap=np.isclose(t.lower,.4)&np.isclose(t.upper,.5)&(t.n_directed_connections==0)
-        defined=np.isfinite(t.ci_lower)&np.isfinite(t.ci_upper)
-        if defined.sum() >= 2:
-            ci_lower.loc[gap]=np.interp(t.loc[gap,'midpoint'],t.loc[defined,'midpoint'],t.loc[defined,'ci_lower'])
-            ci_upper.loc[gap]=np.interp(t.loc[gap,'midpoint'],t.loc[defined,'midpoint'],t.loc[defined,'ci_upper'])
-    ax.fill_between(t.midpoint,ci_lower,ci_upper,color=color,alpha=.16,linewidth=0,zorder=1)
-    # 直接画 CI 端点，允许 percentile CI 不包含点估计。
-    c=v.loc[np.isfinite(v.ci_lower)&np.isfinite(v.ci_upper)]
-    ax.vlines(c.midpoint,c.ci_lower,c.ci_upper,color=color,lw=1.4,alpha=.85)
-    cap=(t.upper.max()-t.lower.min())*.006
-    ax.hlines(c.ci_lower,c.midpoint-cap,c.midpoint+cap,color=color,lw=1.4)
-    ax.hlines(c.ci_upper,c.midpoint-cap,c.midpoint+cap,color=color,lw=1.4)
-    ax.scatter(v.midpoint,v.spearman_rho,s=bubble(v.n_directed_connections) if bubbles else 48,
-               color=color,edgecolor='white',linewidth=.8,zorder=4,label=label)
-    if VERSION == 2:
-        f=fit_bins(t)
-        if np.isfinite(f['slope']):
-            xx=np.array([v.midpoint.min(),v.midpoint.max()])
-            ax.plot(xx,f['slope']*xx+f['intercept'],color='#333333',ls='--',lw=3)
-        r=f['weighted_correlation']
-        ax.text(.03,.97,f'Weighted correlation coefficient = {r:.3f}' if np.isfinite(r) else 'Weighted correlation coefficient undefined',
-                transform=ax.transAxes,va='top',fontsize=14,zorder=8,
-                color='#C62828' if label == 'All' else 'black')
-        ax.text(.97,.04,rf'$\mathit{{N}}$ = {t.n_directed_connections.sum():,}',
-                transform=ax.transAxes,ha='right',fontsize=15,fontfamily='DejaVu Sans')
 
-def style(ax,label,edges):
-    ax.set(xlabel=label,xlim=(edges[0],edges[-1]))
-    # Each panel includes all estimates, confidence intervals and fitted values.
-    ax.margins(y=.20)
-    ax.autoscale_view(scalex=False,scaley=True)
-    limits=ax.get_ylim()
-    ax.axhline(0,color='#939BA3',ls=':',lw=2)
-    ax.set_ylim(limits)
-    ax.spines[['top','right']].set_visible(False)
-    ax.spines[['left','bottom']].set_linewidth(2)
-    ax.set_xticks(np.arange(.2,1.01,.2) if label=='Ontological similarity' else np.linspace(edges[0],edges[-1],6))
-    ax.tick_params(labelsize=13,width=2,length=6)
+def smooth_series(ax,t,color,label,output,key):
+    valid=np.isfinite(t.spearman_rho)
+    v=t.loc[valid]
+    ax.scatter(v.midpoint,v.spearman_rho,s=bubble(v.n_directed_connections),color=color,edgecolor='white',lw=.6,zorder=4)
+    # Fit each contiguous run separately; do not bridge undefined bins.
+    runs=np.split(np.flatnonzero(valid),np.flatnonzero(np.diff(np.flatnonzero(valid))>1)+1)
+    exported=[]
+    for run in runs:
+        if len(run)==1:
+            z=t.iloc[run]
+            ax.vlines(z.midpoint,z.ci_lower,z.ci_upper,color=color,lw=1.4)
+            continue
+        z=t.iloc[run]
+        xx=np.linspace(z.midpoint.min(),z.midpoint.max(),180)
+        if len(run)==2:
+            # Two bins cannot define curvature: show linear interpolation of their CIs.
+            fraction=(xx-z.midpoint.iloc[0])/(z.midpoint.iloc[-1]-z.midpoint.iloc[0])
+            operator=np.column_stack([1-fraction,fraction])
+        else:
+            operator=lowess_matrix(z.midpoint.to_numpy(),xx,z.n_directed_connections.to_numpy())
+        yy=operator@z.spearman_rho.to_numpy()
+        # Descriptive envelope of smoothed pointwise bin CI endpoints, not a fit CI.
+        lo=operator@z.ci_lower.to_numpy(); hi=operator@z.ci_upper.to_numpy()
+        ax.plot(xx,yy,color=color,lw=2.8,label=label)
+        ax.fill_between(xx,np.minimum(lo,hi),np.maximum(lo,hi),color=color,alpha=.15,lw=0)
+        exported.append(pd.DataFrame(dict(x=xx,rho=yy,envelope_lower=np.minimum(lo,hi),envelope_upper=np.maximum(lo,hi))))
+    fitted=fit_bins(t)
+    if np.isfinite(fitted['slope']):
+        xx=np.array([v.midpoint.min(),v.midpoint.max()])
+        ax.plot(xx,fitted['slope']*xx+fitted['intercept'],color=color,ls='--',lw=2,alpha=.9,zorder=3)
+    if exported:
+        pd.concat(exported).to_csv(output/f'{key}_{label.lower()}_smooth.csv',index=False)
 
-def shade_zero_quadrants(ax, table):
-    """以分箱相关系数折线与零线的交点分区，仅绘制淡色底色。"""
-    from matplotlib.patches import Rectangle
-    valid=table.loc[np.isfinite(table.spearman_rho)]
-    x=valid.midpoint.to_numpy()
-    y=valid.spearman_rho.to_numpy()
-    crossing=np.flatnonzero(y[:-1]*y[1:] < 0)
-    if len(crossing) != 1:
-        raise ValueError('Expected exactly one zero crossing in spatial All curve')
-    i=crossing[0]
-    split=float(x[i]-y[i]*(x[i+1]-x[i])/(y[i+1]-y[i]))
-    xmin,xmax=ax.get_xlim()
-    ymin,ymax=ax.get_ylim()
-    regions=[(xmin,0,split-xmin,ymax,'#EDF4FB'),
-             (split,0,xmax-split,ymax,'#EDF7EF'),
-             (xmin,ymin,split-xmin,-ymin,'#FCF0EB'),
-             (split,ymin,xmax-split,-ymin,'#F4EFF9')]
-    for left,bottom,width,height,color in regions:
-        ax.add_patch(Rectangle((left,bottom),width,height,facecolor=color,
-                               edgecolor='none',linewidth=0,zorder=-5))
-    print(f'Spatial All zero crossing: x = {split:.6f}',flush=True)
+
+def pair_data(frames):
+    n=len(frames['gene']); i,j=np.where(~np.eye(n,dtype=bool))
+    d=pd.DataFrame({k:f.to_numpy()[i,j] for k,f in frames.items()})
+    d['pair']=np.minimum(i,j)*n+np.maximum(i,j)
+    return d
+
+
+def draw_overlay(results,raw,threshold,output):
+    from scipy.stats import gaussian_kde
+    fig=plt.figure(figsize=(19,7.2))
+    grid=fig.add_gridspec(2,3,height_ratios=[1,4],hspace=.04,wspace=.24)
+    density_rows=[]
+    for col,(key,label,edges,tables) in enumerate(results):
+        ax=fig.add_subplot(grid[1,col]); ridge=fig.add_subplot(grid[0,col],sharex=ax)
+        for mode,color in zip(('all','nonzero'),COLORS):
+            smooth_series(ax,tables[mode],color,NAMES[mode],output,key)
+        ax.axhline(0,color='#939BA3',ls=':',lw=1.3)
+        ax.set(xlim=(edges[0],edges[-1]),xlabel=label,ylabel='Spearman $\\rho$' if col==0 else '')
+        ax.margins(y=.10)
+        ax.autoscale_view(scalex=False,scaley=True)
+        ymin,ymax=ax.get_ylim()
+        ax.set_ylim(ymin-.10*(ymax-ymin),ymax)  # Reserve room for the larger counts.
+        ax.spines[['top','right']].set_visible(False)
+        ax.grid(False)
+        if key in ('spatial','morphology'):
+            bottom,top=ax.get_ylim()
+            ax.set_ylim(bottom,top+.18*(top-bottom))
+        ax.text(.025,.965,'Weighted correlation coefficient',transform=ax.transAxes,va='top',fontsize=11)
+        for mode,color,x in [('all',COLORS[0],.025),('nonzero',COLORS[1],.32)]:
+            coefficient=fit_bins(tables[mode])['weighted_correlation']
+            ax.text(x,.89,f'{NAMES[mode]}: {coefficient:.3f}',transform=ax.transAxes,va='top',fontsize=12,color=color)
+        d=raw[key]; values=d.loc[d.connection>threshold,key].to_numpy()
+        if len(values)>1 and np.std(values)>0:
+            xx=np.linspace(edges[0],edges[-1],500)
+            kde=gaussian_kde(values)
+            # Reflection at the known domain boundaries, then restrict to the domain.
+            yy=kde(xx)+kde(2*edges[0]-xx)+kde(2*edges[-1]-xx)
+            ridge.fill_between(xx,yy,color=COLORS[2],alpha=.35)
+            ridge.plot(xx,yy,color=COLORS[2],lw=1.8)
+            ridge.plot(values,np.zeros(len(values)),'|',color=COLORS[2],alpha=.5,ms=5)
+            density_rows.append(dict(dimension=key,n=len(values),minimum=values.min(),maximum=values.max(),fraction_above_055=np.mean(values>.55)))
+        ridge.set_title(label,fontsize=17,pad=38)
+        ridge.text(.02,1.03,f'Strongly connected: n = {len(values):,}',transform=ridge.transAxes,ha='left',fontsize=12,color='#954711')
+        ridge.set_axis_off()
+        ax.text(.97,.045,f'All: {len(d):,}\nConnected: {(d.connection!=0).sum():,}',transform=ax.transAxes,ha='right',va='bottom',fontsize=14,linespacing=1.35)
+    handles=[Line2D([],[],color=c,lw=3,label=NAMES[m]) for m,c in zip(('all','nonzero','strong'),COLORS)]
+    handles += [Line2D([],[],color='#555555',lw=2,ls='--',label='Linear fit weighted by n')]
+    fig.legend(handles=handles,loc='upper center',bbox_to_anchor=(.5,.995),ncol=4,frameon=False,fontsize=13)
+    bubble_handles=[Line2D([],[],ls='none',marker='o',markersize=np.sqrt(bubble(n)),color='#777777',markeredgecolor='white',label=f'n = {n:,}') for n in [10,100,1000,10000]]
+    fig.legend(handles=bubble_handles,loc='upper center',bbox_to_anchor=(.5,.94),ncol=4,frameon=False,fontsize=11,title='Bin size (directed brain-region pairs)',title_fontsize=11)
+    fig.subplots_adjust(top=.73,bottom=.22,left=.06,right=.985)
+    fig.text(.5,.05,'Solid: LOWESS weighted by bin n (two-bin segments: linear); dashed: original n-weighted linear fit; shading: smoothed pointwise 95% pair-bootstrap CI envelope.\nTop: strongly connected KDE and observed values. Shading is descriptive, not a confidence band for the LOWESS fit.',ha='center',fontsize=10,linespacing=1.7)
+    save_figure(fig,output,'spearman_overlay_ridges_1x3')
+    pd.DataFrame(density_rows).to_csv(output/'strong_density_summary.csv',index=False)
+
+
+def save_figure(fig,output,name):
+    fig.savefig(output/f'{name}.png',dpi=300,bbox_inches='tight')
+    fig.savefig(output/f'{name}.pdf',bbox_inches='tight')
+    fig.savefig(output/f'{name}_preview.png',dpi=110,bbox_inches='tight')
+    plt.close(fig)
+
+
+def draw_landscape(frames,output,xkey,ykey):
+    """Local Spearman in fixed elliptical windows; rank anew within every window."""
+    data=pair_data(frames)
+    dimensions={'spatial': ('Spatial closeness',0,1,.10),
+                'ontology': ('Ontological similarity',0,1,.10),
+                'morphology': ('Morphological similarity',-1,1,.20)}
+    xlabel,xmin,xmax,hx=dimensions[xkey]
+    ylabel,ymin,ymax,hy=dimensions[ykey]
+    gx=np.linspace(xmin,xmax,85); gy=np.linspace(ymin,ymax,85)
+    suffix=f'{ykey}_vs_{xkey}'
+    fig,axes=plt.subplots(1,2,figsize=(15,6.8),sharex=True,sharey=True)
+    records=[]
+    for ax,mode in zip(axes,('all','nonzero')):
+        d=data if mode=='all' else data.loc[data.connection!=0]
+        surface=np.full((len(gy),len(gx)),np.nan)
+        for iy,y in enumerate(gy):
+            for ix,x in enumerate(gx):
+                distance=((d[xkey]-x)/hx)**2+((d[ykey]-y)/hy)**2
+                g=d.loc[distance<=1]
+                pairs=g.pair.nunique()
+                r=rho(g.connection.to_numpy(),g.gene.to_numpy()) if pairs>=30 else np.nan
+                surface[iy,ix]=r
+                records.append(dict(mode=mode,**{xkey:x,ykey:y},n_directed=len(g),n_pairs=pairs,rho=r))
+        masked=np.ma.masked_invalid(surface)
+        im=ax.contourf(gx,gy,masked,levels=np.linspace(-1,1,41),cmap='RdBu_r',vmin=-1,vmax=1,corner_mask=False)
+        finite=surface[np.isfinite(surface)]
+        if len(finite) and finite.min()<0<finite.max():
+            contours=ax.contour(gx,gy,masked,levels=[0],colors='white',linewidths=2.5,corner_mask=False)
+            ax.clabel(contours,fmt={0:'ρ = 0'},fontsize=10)
+        ax.set(title=f'{NAMES[mode]} | {len(d):,} directed pairs',xlabel=xlabel,xlim=(xmin,xmax),ylim=(ymin,ymax),facecolor='#EEEEEE')
+        ax.spines[['top','right']].set_visible(False)
+    axes[0].set_ylabel(ylabel)
+    fig.subplots_adjust(left=.08,right=.87,bottom=.19,top=.86,wspace=.15)
+    cb=fig.colorbar(im,cax=fig.add_axes([.9,.23,.017,.58])); cb.set_label('Local Spearman ρ')
+    fig.suptitle('2D connectivity–transcriptome coupling',fontsize=21,y=.97)
+    fig.text(.48,.04,f'{len(frames["gene"])} matched regions; off-diagonal directed pairs. Local ellipse half-widths: {hx:.2f} {xkey} / {hy:.2f} {ykey}.\nAt least 30 unordered pairs per window; gray = insufficient support or undefined correlation. White = descriptive zero contour.',ha='center',fontsize=10,linespacing=1.8)
+    save_figure(fig,output,f'spearman_2d_{suffix}')
+    pd.DataFrame(records).to_csv(output/f'local_spearman_{suffix}.csv',index=False)
+
 
 def main():
     output = Path('/home/csy/TranscriptomicConnectome/pics/Zhuang-ABCA/multidimensional/linear')
@@ -178,6 +263,8 @@ def main():
                         'font.size':17,'axes.labelsize':19,'axes.titlesize':20,'axes.unicode_minus':False})
     rng=np.random.default_rng(SEED)
     results=[]
+    raw={}
+    aligned={}
     fits=[]
     for key,label,n,gp,cp,kp,lower in specs:
         frames={k:pd.read_csv(p,index_col=0) for k,p in {'gene':gp,'connection':cp,key:kp}.items()}
@@ -187,6 +274,8 @@ def main():
             assert f.index.is_unique and f.columns.is_unique
             assert set(f.index)==set(f.columns)==set(labels)
             frames[k]=f.loc[labels,labels].astype(float)
+        raw[key]=pair_data(frames)
+        aligned[key]=frames
         edges=np.linspace(lower,1,11)
         tables=summarize(frames,key,edges,threshold,rng)
         for mode,t in tables.items():
@@ -196,48 +285,17 @@ def main():
                 fits.append(dict(dimension=key,mode=mode,weight='n_directed_connections',**fit_bins(t)))
         results.append((key,label,edges,tables))
         print(key,{m:int(t.n_directed_connections.sum()) for m,t in tables.items()},flush=True)
-    rows=1 if VERSION == 1 else 3
-    fig,axes=plt.subplots(rows,3,figsize=(18,5.8) if VERSION==1 else (24,17),squeeze=False)
-    for col,(key,label,edges,tables) in enumerate(results):
-        plot_edges=edges[2:] if key=='ontology' else edges
-        if VERSION==1:
-            ax=axes[0,col]
-            for k,mode in enumerate(MODES):
-                series(ax,tables[mode],COLORS[k],NAMES[mode])
-            style(ax,label,plot_edges)
-            ax.set_title(label,pad=14)
-        else:
-            for row,mode in enumerate(MODES):
-                ax=axes[row,col]
-                ax.set_gid(key)
-                series(ax,tables[mode],COLORS[row],NAMES[mode],True)
-                style(ax,label,plot_edges)
-                if key == 'spatial' and mode == 'all':
-                    shade_zero_quadrants(ax,tables[mode])
-                ax.set_title(f'{label} | {NAMES[mode]}',fontsize=21,pad=16)
-        for row in range(rows):
-            axes[row,col].set_ylabel('Spearman $\\rho$' if col==0 else '')
-    if VERSION==1:
-        handles,labels=axes[0,0].get_legend_handles_labels()
-        fig.legend(handles,labels,loc='upper center',bbox_to_anchor=(.5,.93),ncol=2,frameon=False)
-        fig.suptitle('Connectivity and transcriptomic similarity',fontsize=21,y=.99)
-        fig.text(.5,.025,'Shading and vertical bars: 95% pair-cluster bootstrap CI (1,000 resamples)',ha='center',fontsize=11)
-        fig.subplots_adjust(left=.055,right=.985,bottom=.16,top=.77,wspace=.26)
-    else:
-        # 图例线宽为实际拟合线的 2 倍；点直径为实际气泡的 2 倍（面积 4 倍）。
-        handles=[Line2D([],[],color='#333333',ls='--',lw=6,label='Linear fit weighted by n')]
-        handles += [Line2D([],[],ls='none',marker='o',markersize=2*np.sqrt(bubble(n)),
-                           color='#777777',markeredgecolor='white',markeredgewidth=1.6,
-                           label=f'n = {n:,}') for n in [10,100,1000,10000]]
-        fig.legend(handles=handles,loc='upper center',bbox_to_anchor=(.5,.955),ncol=5,frameon=False,fontsize=17)
-        fig.suptitle('Connectivity–transcriptome Spearman correlations across three dimensions',fontsize=34,y=.995)
-        fig.subplots_adjust(left=.055,right=.985,bottom=.055,top=.85,wspace=.25,hspace=.58)
-        pd.DataFrame(fits).to_csv(output/'weighted_fit_summary.csv',index=False,encoding='utf-8-sig')
-    name='spearman_overlay_1x3' if VERSION==1 else 'spearman_weighted_bubbles_3x3'
-    fig.savefig(output/f'{name}.png',dpi=300,bbox_inches='tight')
-    fig.savefig(output/f'{name}.pdf',bbox_inches='tight')
-    fig.savefig(output/f'{name}_preview.png',dpi=100,bbox_inches='tight')
-    plt.close(fig)
+    draw_overlay(results,raw,threshold,output)
+    morphology=aligned['morphology']
+    labels=morphology['gene'].index
+    spatial=aligned['spatial']['spatial'].loc[labels,labels]
+    ontology=aligned['ontology']['ontology'].loc[labels,labels]
+    draw_landscape(dict(morphology,spatial=spatial),output,'spatial','morphology')
+    draw_landscape(dict(aligned['spatial'],ontology=aligned['ontology']['ontology']),output,'spatial','ontology')
+    draw_landscape(dict(morphology,ontology=ontology),output,'ontology','morphology')
+    pd.DataFrame(fits).to_csv(output/'weighted_fit_summary.csv',index=False)
+    print(f'Figures saved to {output}',flush=True)
 
 if __name__=='__main__':
     main()
+

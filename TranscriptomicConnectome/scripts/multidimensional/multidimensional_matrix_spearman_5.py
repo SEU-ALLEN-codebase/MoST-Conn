@@ -74,6 +74,130 @@ def calculate_spearman(data, nonzero_connectivity=False):
     return correlation, mask
 
 
+def _enlarge_plot_fonts(fig, ax, net, cb):
+    """Fit larger single-line text without moving axes, nodes or text anchors."""
+    from matplotlib.patches import Circle, Rectangle
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    legend = ax.get_legend()
+    text_groups = [
+        ('network_nodes', [t for t in net.texts if t.get_fontweight() == 'bold'], 24),
+        ('network_values', [t for t in net.texts if t.get_fontweight() != 'bold'], 29),
+        ('network_title', [net.title], 30),
+        ('legend', legend.get_texts() + [legend.get_title()], 29),
+        ('heatmap_labels', ax.get_xticklabels() + ax.get_yticklabels(), 31),
+        ('heatmap_values', list(ax.texts), 29),
+        ('colorbar_ticks', cb.ax.get_yticklabels(), 24),
+        ('colorbar_title', [cb.ax.yaxis.label], 29),
+    ]
+    for name, group, _ in text_groups:
+        if name in ('network_nodes', 'network_title'):
+            for t in group:
+                t.set_fontsize(24 if name == 'network_nodes' else 30)
+        if name in ('network_values', 'legend', 'heatmap_values'):
+            for t in group:
+                t.set_fontsize(29)
+    fig.canvas.draw()
+    texts = [t for _, group, _ in text_groups for t in group] + list(fig.texts)
+    texts = [t for t in texts if t.get_visible() and t.get_text()]
+    for t in texts:
+        t.set_wrap(False)
+    # Freeze the colorbar label's anchor, normally adjusted by Axis.draw.
+    label = cb.ax.yaxis.label
+    anchor = label.get_transform().transform(label.get_position())
+    cb.ax.yaxis.set_label_coords(*fig.transFigure.inverted().transform(anchor),
+                                  transform=fig.transFigure)
+    axes = [ax, net, cb.ax]
+    positions = [a.get_position().bounds for a in axes]
+    node_boxes = [p.get_window_extent(renderer) for p in net.patches if isinstance(p, Circle)]
+    cell_boxes = [p.get_window_extent(renderer) for p in ax.patches if isinstance(p, Rectangle)]
+    gap = 2 * fig.dpi / 72
+
+    def text_box(t):
+        box = t.get_window_extent(renderer)
+        if t.get_bbox_patch() is not None:
+            box = box.padded(2 * fig.dpi / 72)
+        return box
+
+    def valid():
+        boxes = [text_box(t) for t in texts]
+        polygons = []
+        for t, box in zip(texts, boxes):
+            angle = t.get_rotation()
+            if angle:
+                t.set_rotation(0)
+                plain = text_box(t)
+                t.set_rotation(angle)
+                w, h = plain.width + gap, plain.height + gap
+                theta = np.deg2rad(angle)
+                rotation = np.array([[np.cos(theta), -np.sin(theta)],
+                                     [np.sin(theta), np.cos(theta)]])
+                points = np.array([[-w/2,-h/2], [w/2,-h/2], [w/2,h/2], [-w/2,h/2]])
+                polygons.append(points @ rotation.T + [(box.x0+box.x1)/2, (box.y0+box.y1)/2])
+            else:
+                b = box.padded(gap / 2)
+                polygons.append(np.array([[b.x0,b.y0],[b.x1,b.y0],[b.x1,b.y1],[b.x0,b.y1]]))
+
+        def overlap(a, b):
+            for poly in (a, b):
+                for edge in np.roll(poly, -1, axis=0) - poly:
+                    normal = np.array([-edge[1], edge[0]])
+                    pa, pb = a @ normal, b @ normal
+                    if pa.max() <= pb.min() or pb.max() <= pa.min():
+                        return False
+            return True
+
+        for i, (t, box) in enumerate(zip(texts, boxes)):
+            if any(box.padded(gap / 2).overlaps(other.padded(gap / 2)) and
+                   overlap(polygons[i], polygons[j])
+                   for j, other in enumerate(boxes[i + 1:], i + 1)):
+                return False
+            if t in net.texts or t is net.title:
+                if any(box.padded(gap / 2).overlaps(b) for b in node_boxes + cell_boxes):
+                    return False
+            if t in legend.get_texts() or t is legend.get_title():
+                if any(box.padded(gap / 2).overlaps(b) for b in cell_boxes):
+                    return False
+            if t in ax.texts:
+                x, y = t.get_position()
+                corners = ax.transData.transform([[x - .46, y - .46], [x + .46, y + .46]])
+                if box.width > abs(corners[1, 0] - corners[0, 0]) or box.height > abs(corners[1, 1] - corners[0, 1]):
+                    return False
+        return True
+
+    if not valid():
+        for i, t in enumerate(texts):
+            for other in texts[i + 1:]:
+                if text_box(t).padded(gap / 2).overlaps(text_box(other).padded(gap / 2)):
+                    print('OVERLAP', t.get_text(), other.get_text())
+            if t in net.texts or t is net.title:
+                for b in node_boxes + cell_boxes:
+                    if text_box(t).padded(gap / 2).overlaps(b):
+                        print('OBSTACLE', t.get_text(), b.bounds)
+        print('TITLE_WIDTH', net.title.get_window_extent(renderer).width, net.bbox.width)
+        raise ValueError('Original text overlaps; fixed-position enlargement is not possible.')
+    report = {}
+    for name, group, maximum in text_groups:
+        before = [t.get_fontsize() for t in group]
+        low, high = 1.0, maximum / max(before)
+        for _ in range(12):
+            scale = (low + high) / 2
+            for t, size in zip(group, before):
+                t.set_fontsize(size * scale)
+            fig.canvas.draw()
+            if valid():
+                low = scale
+            else:
+                high = scale
+        for t, size in zip(group, before):
+            t.set_fontsize(size * low)
+        report[name] = dict(before=before, after=[round(t.get_fontsize(), 2) for t in group])
+    fig.canvas.draw()
+    assert valid(), 'Enlarged text overlaps'
+    assert all(np.allclose(a.get_position().bounds, p) for a, p in zip(axes, positions))
+    print('FONT_CHECK', json.dumps(report))
+
+
 def plot_spearman_heatmap(correlation, labels, output_path, figsize=(16, 14),
                          cmap='Reds', dpi=300, label_fontsize=28, title_fontsize=30):
     """严格下三角热图 + 五维 Spearman 网络；不修改相关计算或路径配置。
@@ -127,7 +251,7 @@ def plot_spearman_heatmap(correlation, labels, output_path, figsize=(16, 14),
         cb.set_label(r'Spearman $\rho$', fontsize=26, labelpad=16)
 
         # 固定可复现的网络布局，放入被遮蔽的右上区域；Spatial 居中。
-        net = ax.inset_axes([.40, .40, .64, .61])
+        net = ax.inset_axes([.43, .40, .64, .61])
         pos = np.array([[.12, .86], [.12, .12], [.88, .12], [.50, .49], [.88, .86]])
         strongest = max(combinations(range(5), 2), key=lambda ij: abs(correlation[ij]))
         for i, j in combinations(range(5), 2):
@@ -148,11 +272,13 @@ def plot_spearman_heatmap(correlation, labels, output_path, figsize=(16, 14),
         for i, (x, y) in enumerate(pos):
             color = '#218b92' if i == 3 else '#ac2944' if i in strongest else '#526172'
             net.add_patch(Circle((x, y), .045, facecolor=color, edgecolor='white', lw=2, zorder=5))
-            dy = -.09 if i in (1, 2, 3) else .09
-            net.text(x, y + dy, names[i], fontsize=18, fontweight='bold', ha='center', va='center', color=color, zorder=6)
+            dy = -.09 if i in (1, 2) else .09
+            label_x, label_y = (x + .065, y) if i == 3 else (x, y + dy)
+            net.text(label_x, label_y, names[i], fontsize=24, fontweight='bold',
+                     ha='left' if i == 3 else 'center', va='center', color=color, zorder=6)
         net.set(xlim=(-.05, 1.05), ylim=(-.08, 1.05))
         net.axis('off')
-        net.set_title('Five-dimension correlation network', fontsize=22, y=.96, pad=0)
+        net.set_title('Spearman network', fontsize=30, y=.96, pad=0)
         handles = [Line2D([0], [0], color=color, lw=4, label=label)
                    for color, label in [('#ac2944', 'Strongest pair'),
                                         ('#218b92', 'Spatial links'),
@@ -165,6 +291,7 @@ def plot_spearman_heatmap(correlation, labels, output_path, figsize=(16, 14),
                  f'{names[strongest[0]]} - {names[strongest[1]]}: rho = {correlation[strongest]:.3f}'
                  f'    |    Spatial links: rho = {spatial.min():.3f} - {spatial.max():.3f}',
                  ha='center', fontsize=15, color='#374657')
+        _enlarge_plot_fonts(fig, ax, net, cb)
         output_path = Path(output_path)
         fig.savefig(output_path, dpi=dpi, bbox_inches='tight', facecolor='white')
         fig.savefig(output_path.with_suffix('.pdf'), bbox_inches='tight', facecolor='white')

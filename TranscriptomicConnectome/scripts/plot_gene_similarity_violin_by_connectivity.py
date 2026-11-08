@@ -80,8 +80,14 @@ def summarize(connectivity, similarity, include_diagonal=False, ddof=0):
 def plot_results(summary, distributions, output_path):
     values = summary["mean_gene_similarity"].to_numpy()
     x = np.arange(len(values))
-    fig, ax = plt.subplots(figsize=(32, 15))
-    colors = ["#8795A5", "#528CB8", "#A18ABF", "#42A395", "#DA9650"]
+    fig, ax = plt.subplots(figsize=(32, 21))
+    colors = ["#FFFFFF", "#B5D8C6", "#DDE4FF", "#F49B00", "#E8754D"]
+    edge_colors = ["#8A9199", "#629B80", "#DDE4FF", "#F49B00", "#E8754D"]
+    box_colors = ["#B3B3B3", *colors[1:]]
+    # Match translucent violin fills over white without double blending the boxes.
+    from matplotlib.colors import to_rgb
+    for index in (3, 4):
+        box_colors[index] = tuple(0.9 * channel + 0.1 for channel in to_rgb(colors[index]))
     for i, (value, samples) in enumerate(zip(values, distributions)):
         if samples.size:
             # 单个值或常数分布无法估计密度，改用短横线表示。
@@ -92,12 +98,21 @@ def plot_results(summary, distributions, output_path):
                                        bw_method="scott")
                 body = violin["bodies"][0]
                 body.set_facecolor(colors[i])
-                body.set_edgecolor(colors[i])
-                body.set_alpha(0.75)
+                body.set_edgecolor(edge_colors[i])
+                body.set_linewidth(13.5 if i == 0 else 1.5)
+                body.set_alpha(0.9 if i in (3, 4) else 1.0)
             else:
-                ax.hlines(value, i - 0.25, i + 0.25, color=colors[i], linewidth=3)
+                ax.hlines(value, i - 0.25, i + 0.25, color=edge_colors[i], linewidth=27 if i == 0 else 3)
             # 黑点为算术平均值；顶部文字给出均值，避免遮挡分布。
-            ax.scatter(i, value, c="black", s=180, edgecolors="black", linewidths=2, zorder=4)
+            # Overlay quartiles, median and 1.5-IQR whiskers; omit outlier markers.
+            ax.boxplot(samples, positions=[i], widths=0.15,
+                       patch_artist=True, showfliers=False, manage_ticks=False,
+                       boxprops={"facecolor": box_colors[i], "edgecolor": "#505050", "linewidth": 6},
+                       medianprops={"color": "#505050", "linewidth": 7.5},
+                       whiskerprops={"color": "#505050", "linewidth": 6},
+                       capprops={"color": "#505050", "linewidth": 6},
+                       zorder=3)
+            ax.scatter(i, value, c="black", s=1000, edgecolors="black", linewidths=2, zorder=4)
             ax.annotate(f"Mean={value:.4f}", (i, samples.max()),
                         xytext=(0, 14), textcoords="offset points",
                         ha="center", va="bottom", fontsize=43)
@@ -120,7 +135,7 @@ def plot_results(summary, distributions, output_path):
     ax.tick_params(axis='both', width=2)
     ax.tick_params(axis='y', labelsize=46)
     ax.set_xlim(-0.6, len(values) - 0.4)
-    ax.scatter([], [], c="black", s=250, edgecolors="black", linewidths=2, label="Mean")
+    ax.scatter([], [], c="black", s=1000, edgecolors="black", linewidths=2, label="Mean")
     ax.legend(loc="upper right", bbox_to_anchor=(1, 1.15), frameon=False, fontsize=43)
     fig.tight_layout()
     fig.savefig(output_path, dpi=600, bbox_inches="tight")

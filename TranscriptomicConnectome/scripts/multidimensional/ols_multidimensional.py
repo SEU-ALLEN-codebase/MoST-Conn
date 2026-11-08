@@ -27,87 +27,200 @@ threadpool_limits(1)
 
 TASK = 'strength'
 MODEL = 'positive_log_strength'
-def plot_model_results(folder, table, summary, metrics):
-    """Draw this model independently; no shared plotting module is required."""
-    from matplotlib.legend_handler import HandlerErrorbar
-    from matplotlib.container import ErrorbarContainer
-    from matplotlib.ticker import MaxNLocator
-    ORDER = ['spatial', 'transcriptome', 'morphology', 'ontology']
-    LABELS = ['Spatial', 'Transcriptomic', 'Morphology', 'Ontology']
-    BLUE, RED = '#2863a5', '#d62728'
-    idx = 1
-    model_name = 'OLS'
-    plt.rcParams.update({
-        'font.family': 'DejaVu Sans', 'mathtext.fontset': 'dejavusans',
-        'font.size': 36, 'axes.titlesize': 44, 'axes.labelsize': 40,
-        'xtick.labelsize': 34, 'ytick.labelsize': 44, 'axes.linewidth': 3,
-        'axes.titlepad': 28, 'legend.fontsize': 34, 'legend.frameon': False,
-        'svg.fonttype': 'none', 'pdf.fonttype': 42,
-    })
-    fig, axes = plt.subplots(1, 2, figsize=(36, 15), sharey=True)
-    # Preserve exactly half the previous physical gap despite the wider canvas.
-    gap_inches = (30 * (.975 - .18) * .18 / (2 + .18)) / 2
-    panel_span_inches = 36 * (.975 - .15)
-    spacing = 2 * gap_inches / (panel_span_inches - gap_inches)
-    fig.subplots_adjust(left=.15, right=.975, bottom=.12, top=.77, wspace=spacing)
-    fig.suptitle(model_name + ': coefficients and independent contributions', fontsize=48, y=.97)
-    yy = np.arange(4)[::-1]
-    for ax, kind in zip(axes, ['coefficients', 'contributions']):
-        ax.set_title('Coefficients' if kind=='coefficients' else 'Independent contributions')
-        ax.vlines(0, -.55, 3.35 if kind=='coefficients' else 3.4,
-                  color='#888888', lw=3, ls='--', zorder=1)
-        if kind=='coefficients':
-            t = table.set_index('term').loc[ORDER]
-            values = t.coefficient.to_numpy()
-            ax.hlines(yy, t.ci95_low, t.ci95_high,
-                      colors=BLUE, lw=7, zorder=2)
-            ax.scatter(values, yy, color='black', s=196, zorder=3)
-            ax.set_xlabel('Standardized coefficient')
-            info = (f"McFadden pseudo-$R^2$ = {metrics['logit_McFadden_R2']:.4f}\n"
-                    f"AUC = {metrics['logit_AUC_in_sample']:.3f}; $N$ = {metrics['n_model1']:,}"
-                    if idx==0 else f"$R^2$ = {metrics['ols_R2']:.4f}\n$N$ = {metrics['positive_pairs']:,}")
-            ax.text(.02, .93, info, transform=ax.transAxes, va='top',
-                    fontsize=34, linespacing=1.5)
-            ax.set_ylim(-.55, 4.25)
-            ax.xaxis.set_major_formatter(FormatStrFormatter('%.2f'))
-        else:
-            t = summary.set_index('variant').loc[['minus_'+f for f in ORDER]]
-            values = t.contribution.to_numpy()
-            ax.errorbar(values, yy, xerr=[values-t.ci95_low, t.ci95_high-values],
-                        fmt='o', color=BLUE, capsize=7, elinewidth=5,
-                        capthick=3, markersize=14, markeredgewidth=2, zorder=3)
-            ax.set_xlabel('Increase in validation log loss' if idx==0
-                          else 'Decrease in validation $R^2$')
-            ax.set_ylim(-.55, 4.25)
-        for value, y in zip(values, yy):
-            label = f'{value:.5f}' if kind=='contributions' and idx==0 else f'{value:.3f}'
-            ax.annotate(label, (value, y), xytext=(0, 16), textcoords='offset points',
-                        ha='center', va='bottom', fontsize=40, zorder=5)
-        lo, hi = min(0, t.ci95_low.min()), max(0, t.ci95_high.max())
-        pad = (hi-lo)*.16
-        ax.set_xlim(lo-pad, hi+pad)
-        ax.set_yticks(yy, LABELS)
-        ax.tick_params(length=9, width=3)
-        ax.xaxis.set_major_locator(MaxNLocator(5))
-        ax.spines[['top', 'right']].set_visible(False)
-    axes[1].tick_params(axis='y', labelleft=False, left=False)
-    handles = [Line2D([], [], color=BLUE, lw=14, marker='o',
-                      markerfacecolor='black', markeredgecolor='black', markersize=28,
-                      label='Coefficient: 95% dyadic-robust interval')]
-    handle = axes[1].errorbar([], [], xerr=[], fmt='o', color=BLUE,
-                             markersize=28, elinewidth=10, capsize=14,
-                             capthick=6, markeredgewidth=4,
-                             label='Contribution: 95% conditional dyadic interval')
-    handles.append(handle)
-    fig.legend(handles=handles, loc='upper center', bbox_to_anchor=(.56, .90),
-               ncol=2, columnspacing=2.0, frameon=False, handlelength=2.4, labelspacing=.45,
-               fontsize=36,
-               handler_map={ErrorbarContainer: HandlerErrorbar(xerr_size=1.2)})
+ORDER = ['transcriptome', 'spatial', 'ontology', 'morphology']
+LABELS = {'transcriptome': 'Transcriptomic', 'spatial': 'Spatial',
+          'ontology': 'Ontological', 'morphology': 'Morphological'}
+COLORS = {'transcriptome': '#C99A16', 'spatial': '#549D80',
+          'ontology': '#8881C5', 'morphology': '#609CD0', 'shared': '#949CA8'}
+
+
+def fit_score_decomposition(model_data, features, task, folder):
+    """In-sample drop-one unique increments plus aggregate shared remainder.
+
+    All reduced models use the full model's rows, scaling and intercept.
+    Logistic partitions McFadden pseudo-R2, not response variance.
+    Shared remainder may be negative under suppression; never clip it.
+    This does not estimate interaction terms or causal synergy.
+    """
+    x = sm.add_constant(model_data[[f+'_z' for f in features]], has_constant='add')
+    y = model_data.A if task == 'existence' else np.log(model_data.W)
+    def fitted(columns):
+        if task == 'existence':
+            result = sm.GLM(y, x[columns], family=sm.families.Binomial()).fit()
+            if not result.converged:
+                raise RuntimeError('Decomposition logistic fit did not converge')
+            return result
+        return sm.OLS(y, x[columns]).fit()
+    full = fitted(list(x.columns))
+    def score(result):
+        return float(1-result.llf/full.llnull) if task == 'existence' else float(result.rsquared)
+    total = score(full)
+    rows = []
+    for feature in ORDER:
+        reduced = score(fitted([c for c in x.columns if c != feature+'_z']))
+        rows.append(dict(component=feature, value=total-reduced, reduced_score=reduced))
+    rows.append(dict(component='shared', value=total-sum(r['value'] for r in rows),
+                     reduced_score=np.nan))
+    decomposition = pd.DataFrame(rows)
+    decomposition['fraction_of_full_score'] = decomposition.value/total if total else np.nan
+    decomposition['full_score'] = total
+    decomposition['metric'] = 'McFadden pseudo-R2' if task == 'existence' else 'OLS R2'
+    decomposition['n_pairs'] = len(y)
+    np.testing.assert_allclose(decomposition.value.sum(), total, atol=1e-12)
+    decomposition.to_csv(folder/'fit_score_decomposition.csv', index=False)
+    return decomposition
+
+
+def save_figure(fig, folder, stem, preview):
     for ext in ['png', 'pdf', 'svg']:
-        fig.savefig(folder/f'{model_name.lower()}_coefficients_and_contributions.{ext}',
-                    dpi=600, facecolor='white')
-    fig.savefig(folder/f'preview_{model_name.lower()}.png', dpi=65, facecolor='white')
+        fig.savefig(folder/f'{stem}.{ext}', dpi=600, facecolor='white')
+    fig.savefig(folder/preview, dpi=120, facecolor='white')
     plt.close(fig)
+
+
+def plot_model_results(folder, table, summary, metrics, decomposition, scaling):
+    """Raw-scale conditional predictions; other predictors fixed at scaling means."""
+    from matplotlib.patches import Patch
+    from matplotlib.ticker import PercentFormatter
+    model_name = 'Logistic' if TASK == 'existence' else 'OLS'
+    score_name = 'McFadden pseudo-$R^2$' if TASK == 'existence' else '$R^2$'
+    table = table.copy()
+    table['p_value_dyadic_normal'] = 2*stats.norm.sf(np.abs(table.coefficient/table.dyadic_se))
+    table.to_csv(folder/'coefficients.csv', index=False)
+    coeff = table.set_index('term')
+    intercept = float(coeff.loc['intercept', 'coefficient'])
+    x = np.linspace(0, 1, 201)
+    predictions = {}
+    for key in ORDER:
+        # Morphological raw correlation [-1, 1] is displayed as (r+1)/2.
+        raw = 2*x-1 if key == 'morphology' else x
+        predictions[key] = intercept + coeff.loc[key, 'coefficient'] * (
+            raw-scaling.loc[key, 'mean'])/scaling.loc[key, 'sd_ddof0']
+    if TASK == 'existence':
+        predictions = {key: expit(value) for key, value in predictions.items()}
+    pd.DataFrame({'display_x': x, **predictions}).to_csv(folder/'conditional_prediction_lines.csv', index=False)
+    style = {'font.family': 'DejaVu Sans', 'font.size': 25.2, 'axes.titlesize': 34.8,
+             'axes.labelsize': 30.0, 'xtick.labelsize': 25.2, 'ytick.labelsize': 25.2, 'axes.linewidth': 2.2, 'xtick.major.width': 2, 'ytick.major.width': 2,
+             'legend.fontsize': 24.0, 'svg.fonttype': 'none', 'pdf.fonttype': 42}
+    with plt.rc_context(style):
+        fig = plt.figure(figsize=(20, 19))
+        grid = fig.add_gridspec(2, 1, height_ratios=[12, 1], left=.11, right=.96,
+                               top=.88, bottom=.19, hspace=.44)
+        ax = fig.add_subplot(grid[0])
+        bar = fig.add_subplot(grid[1])
+        fig.suptitle(model_name + ': conditional predictions and contributions', fontsize=39.6, y=.97)
+        fig.text(.11, .91, 'Each dimension varies from 0 to 1; other dimensions held at their means.', fontsize=24.0)
+        for key in ORDER:
+            ax.plot(x, predictions[key], color=COLORS[key], lw=3.5, label=LABELS[key])
+        values = np.concatenate(list(predictions.values()))
+        low, high = values.min(), values.max()
+        span = max(high-low, .1)
+        ax.set(xlim=(0, 1), ylim=(low-.08*span, high+.52*span),
+               xlabel='Similarity / spatial closeness (0–1)',
+               ylabel='Predicted probability of C > 0' if TASK == 'existence' else 'Predicted ln(C), C > 0')
+        if TASK == 'existence':
+            ax.yaxis.set_major_formatter(PercentFormatter(1))
+        ax.tick_params(length=7, width=2.2)
+        ax.set_xticks(np.linspace(0, 1, 11))
+        ax.legend(loc='upper right', frameon=False)
+        ax.spines[['top', 'right']].set_visible(False)
+        ax.grid(False)
+        inset = ax.inset_axes([.08, .70, .58, .25])
+        # Same coefficients and dyadic intervals as the original coefficient plot.
+        yy = np.arange(4)[::-1]
+        for y, key in zip(yy, ORDER):
+            row = coeff.loc[key]
+            inset.errorbar(row.coefficient, y,
+                           xerr=[[row.coefficient-row.ci95_low], [row.ci95_high-row.coefficient]],
+                           fmt='o', color=COLORS[key], lw=2.5, capsize=5, markersize=7)
+            p_value = row.p_value_dyadic_normal
+            p_text = f'{p_value:.2e}' if p_value < .001 else f'{p_value:.3f}'
+            symbol = {'transcriptome': 'T', 'spatial': 'S', 'ontology': 'O', 'morphology': 'M'}[key]
+            inset.annotate(f'$\\beta_{{{symbol}}}$ = {row.coefficient:.3f}, p = {p_text}',
+                           (row.coefficient, y), xytext=(0, 12),
+                           textcoords='offset points', ha='center', va='bottom',
+                           fontsize=19.2, color=COLORS[key])
+        inset.axvline(0, color='#888888', ls='--', lw=1)
+        inset.set_yticks(yy, [r'$\beta_{T}$', r'$\beta_{S}$', r'$\beta_{O}$', r'$\beta_{M}$'], fontsize=27.6)
+        inset.set_ylim(-.55, 3.9)
+        inset.set_xlim(coeff.loc[ORDER, 'ci95_low'].min() - .045*(coeff.loc[ORDER, 'ci95_high'].max()-coeff.loc[ORDER, 'ci95_low'].min()),
+                       coeff.loc[ORDER, 'ci95_high'].max() + .045*(coeff.loc[ORDER, 'ci95_high'].max()-coeff.loc[ORDER, 'ci95_low'].min()))
+        inset.set_title('Standardized coefficients · 95% CI', fontsize=25.2, pad=12)
+        inset.set_xlabel('Effect per +1 SD: log-odds' if TASK == 'existence' else 'Effect per +1 SD: ln(C)', fontsize=21.6)
+        inset.tick_params(axis='x', labelsize=20.4, width=2, length=5)
+        inset.spines[['top', 'right']].set_visible(False)
+        inset.set_facecolor('white')
+        total = float(decomposition.full_score.iloc[0])
+        d = decomposition.set_index('component')
+        keys = ORDER+['shared']
+        parts = d.loc[keys, 'value'].to_numpy()
+        if np.all(parts >= 0) and total > 0:
+            position = 0.
+            for key, value in zip(keys, parts):
+                fraction = value/total
+                bar.barh(0, fraction, left=position, height=.44,
+                         color=COLORS[key], edgecolor='white', linewidth=1)
+                if fraction >= .08:
+                    bar.text(position+fraction/2, 0, f'{fraction:.1%}', ha='center', va='center', fontsize=21.6)
+                position += fraction
+            bar.set(xlim=(0, 1), ylim=(-.4, .4), yticks=[])
+            bar.xaxis.set_major_formatter(PercentFormatter(1))
+        else:
+            positive, negative = 0., 0.
+            for key, value in zip(keys, parts):
+                start = positive if value >= 0 else negative
+                bar.barh(0, value, left=start, height=.44, color=COLORS[key], edgecolor='white')
+                if value >= 0: positive += value
+                else: negative += value
+            bar.axvline(0, color='#555555', lw=1)
+            bar.set(ylim=(-.4, .4), yticks=[])
+        bar.set_title(f'Unique and shared contributions   |   Full-model {score_name} = {total:.4f}',
+                      fontsize=25.2, pad=12, loc='left')
+        bar.set_xticks([])
+        bar.spines[['left', 'right', 'top', 'bottom']].set_visible(False)
+        handles = [Patch(facecolor=COLORS[k],
+                         label=(LABELS[k]+' unique' if k in LABELS else 'Shared contribution')
+                         + f' ({d.loc[k, "fraction_of_full_score"]:.2%})') for k in keys]
+        fig.legend(handles=handles, loc='upper center', bbox_to_anchor=(.535, .16),
+                   ncol=3, frameon=False, fontsize=20.4, columnspacing=1.8)
+        fig.text(.11, .035,
+                 'Morphological x = (raw correlation + 1)/2. Inset p values: two-sided dyadic normal tests.\n'
+                 'Bar percentages refer to the full-model fit score. Shared contribution does not imply interaction.',
+                 fontsize=18.0, linespacing=1.6)
+        save_figure(fig, folder, model_name.lower()+'_coefficients_and_contributions',
+                    'preview_'+model_name.lower()+'.png')
+
+
+def plot_overall_comparison(data, features, folder):
+    """Both standalone scripts reproduce this comparison on their original input data."""
+    x = sm.add_constant(data[[f+'_z' for f in features]], has_constant='add')
+    logit = sm.GLM(data.A, x, family=sm.families.Binomial()).fit()
+    if not logit.converged:
+        raise RuntimeError('Comparison logistic fit did not converge')
+    positive = data.A == 1
+    ols = sm.OLS(np.log(data.loc[positive, 'W']), x.loc[positive]).fit()
+    values = [float(1-logit.llf/logit.llnull), float(ols.rsquared)]
+    pd.DataFrame({'model': ['Logistic', 'OLS'],
+                  'response': ['C > 0', 'ln(C), C > 0'],
+                  'metric': ['McFadden pseudo-R2', 'OLS R2'], 'value': values,
+                  'n_pairs': [len(data), int(positive.sum())],
+                  'evaluation': ['in sample', 'in sample']}).to_csv(folder/'overall_model_fit_comparison.csv', index=False)
+    with plt.rc_context({'font.family': 'DejaVu Sans', 'font.size': 16,
+                         'svg.fonttype': 'none', 'pdf.fonttype': 42}):
+        fig, ax = plt.subplots(figsize=(11, 7))
+        fig.subplots_adjust(left=.12, right=.96, bottom=.29, top=.86)
+        ax.bar([0, 1], values, width=.52, color=['#549D80', '#609CD0'])
+        ax.set(xticks=[0, 1], xticklabels=['Logistic\nMcFadden pseudo-$R^2$', 'OLS\n$R^2$ on ln(C), C > 0'],
+               ylabel='Model-specific fit score', ylim=(0, max(values)*1.3),
+               title='Overall model fit (in sample)')
+        for i, (v, n) in enumerate(zip(values, [len(data), int(positive.sum())])):
+            ax.text(i, v+max(values)*.03, f'{v:.4f}\nN = {n:,}', ha='center', va='bottom')
+        ax.spines[['top', 'right']].set_visible(False)
+        fig.text(.12, .075,
+                 'Different outcomes and R-squared definitions; bar heights do not rank model quality.\n'
+                 'Logistic: likelihood improvement. OLS: fraction of log-strength variance explained.',
+                 fontsize=12, linespacing=1.6)
+        save_figure(fig, folder, 'overall_model_fit_comparison', 'preview_overall_model_fit_comparison.png')
 
 
 def main():
@@ -251,7 +364,11 @@ def main():
     summary.to_csv(OUT/'contribution_summary.csv',index=False)
     pd.DataFrame(repeats).to_csv(OUT/'repeat_metrics.csv',index=False)
     pd.DataFrame(folds).to_csv(OUT/'fold_metrics.csv',index=False)
-    plot_model_results(OUT, table, summary, metrics)
+    decomposition = fit_score_decomposition(model_data, features, TASK, OUT)
+    expected = metrics['logit_McFadden_R2'] if TASK == 'existence' else metrics['ols_R2']
+    np.testing.assert_allclose(decomposition.full_score.iloc[0], expected, atol=1e-12)
+    plot_model_results(OUT, table, summary, metrics, decomposition, scaling)
+    plot_overall_comparison(data, features, OUT)
     print('Saved:', OUT)
 
 

@@ -283,6 +283,84 @@ def _finish_anatomy_layout(ax, centers, labels, major_bounds,
     ax.yaxis.label.set_verticalalignment('center')
 
 
+def _maximize_fixed_layout_fonts(ax, cbar):
+    """Enlarge text in place using rendered bounds; never rerun layout or wrap."""
+    fig = ax.figure
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    # Freeze the colorbar label too: Axis.draw normally moves it as ticks grow.
+    label = cbar.ax.yaxis.label
+    anchor = label.get_transform().transform(label.get_position())
+    cbar.ax.yaxis.set_label_coords(*fig.transFigure.inverted().transform(anchor),
+                                  transform=fig.transFigure)
+    groups = [ax.get_xticklabels() + ax.get_yticklabels(),
+              [ax.title], [ax.xaxis.label, ax.yaxis.label],
+              cbar.ax.get_yticklabels(), [label]]
+    groups = [[t for t in group if t.get_visible() and t.get_text()] for group in groups]
+    texts = [t for group in groups for t in group]
+    for t in texts:
+        t.set_wrap(False)
+    initial = [[t.get_fontsize() for t in group] for group in groups]
+    axes_positions = [a.get_position().frozen() for a in fig.axes]
+    gap = 2 * fig.dpi / 72
+    obstacles = [ax.bbox, cbar.ax.bbox]
+    # Reserve the existing colored category bars, including their stroke widths.
+    for line in ax.lines:
+        box = line.get_window_extent(renderer)
+        obstacles.append(box.padded(line.get_linewidth() * fig.dpi / 144))
+
+    def valid():
+        boxes = [t.get_window_extent(renderer) for t in texts]
+        for i, box in enumerate(boxes):
+            if any(box.padded(gap / 2).overlaps(other.padded(gap / 2))
+                   for other in boxes[i + 1:]):
+                return False
+            if any(box.overlaps(other) for other in obstacles):
+                return False
+        # Keep single-line titles within the spans of their original panels.
+        if ax.title.get_window_extent(renderer).width > ax.bbox.width:
+            return False
+        if ax.xaxis.label.get_window_extent(renderer).width > ax.bbox.width:
+            return False
+        if ax.yaxis.label.get_window_extent(renderer).height > ax.bbox.height:
+            return False
+        if label.get_window_extent(renderer).height > ax.bbox.height:
+            return False
+        return True
+
+    # Nonlinear colorbars may already overlap at the low end.
+    while not valid() and groups[3][0].get_fontsize() > 6:
+        for t in groups[3]:
+            t.set_fontsize(t.get_fontsize() - 0.5)
+    if not valid():
+        raise ValueError('Original layout cannot be fitted without moving text.')
+    # Coordinate-wise maxima with common sizes within each semantic group.
+    for group in groups:
+        if not group:
+            continue
+        low, high = group[0].get_fontsize(), 200.0
+        while high - low > 0.05:
+            trial = (low + high) / 2
+            for t in group:
+                t.set_fontsize(trial)
+            if valid():
+                low = trial
+            else:
+                high = trial
+        for t in group:
+            t.set_fontsize(int(low * 10) / 10)
+    fig.canvas.draw()
+    assert valid(), 'Final text bounds overlap'
+    assert all(np.allclose(a.get_position().bounds, old.bounds)
+               for a, old in zip(fig.axes, axes_positions)), 'Axes geometry changed'
+    report = {name: dict(before=before, after=[t.get_fontsize() for t in group])
+              for name, before, group in zip(
+                  ['anatomy', 'title', 'axis_titles', 'colorbar_ticks', 'colorbar_title'],
+                  initial, groups)}
+    print('Fixed-layout font sizes:', report)
+    return report
+
+
 def plot_correlation_heatmap(corr_matrix_path, output_path,
                               transform_method='combine', power=3, threshold=0.2,
                               figsize=(16, 14), cmap='RdBu_r', title='Brain Region Connectivity',
@@ -584,6 +662,7 @@ def plot_correlation_heatmap(corr_matrix_path, output_path,
         _finish_anatomy_layout(
             ax, centers, labels, major_bounds, label_fontsize, axis_label_fontsize,
             group_line_offset, group_label_pad, group_line_width)
+    _maximize_fixed_layout_fonts(ax, cbar)
     plt.savefig(output_path, dpi=300, bbox_inches='tight')
     plt.show()
     print(f"热图已保存至: {output_path}")
@@ -651,10 +730,10 @@ def generate_version(config):
     ana_dict = parse_ana_tree(keyname='name')
     regions, cats = compute_ordered_regions(paths['genetic'], ana_dict, BSTRUCTS13)
     plots = [
-        ('genetic', 'Transcriptomic similarity matrix', dict(use_power_norm=True, cbar_label='Transcriptomic similarity')),
+        ('genetic', 'Transcriptomic similarity', dict(use_power_norm=True, cbar_label='Transcriptomic similarity')),
         ('connectivity', 'Allen mesoscale connectome', {}),
-        ('ontological', 'Ontological similarity matrix', dict(normalize=True, set_diagonal_max=True, cbar_label='Ontological similarity')),
-        ('spatial', 'Spatial closeness matrix', dict(use_power_norm=True, normalize=True,
+        ('ontological', 'Ontological similarity', dict(normalize=True, set_diagonal_max=True, cbar_label='Ontological similarity')),
+        ('spatial', 'Spatial closeness', dict(use_power_norm=True, normalize=True,
                                                   inverse_normalize=True, set_diagonal_max=True, cbar_label='Spatial closeness')),
     ]
     if size == 109:
@@ -663,7 +742,7 @@ def generate_version(config):
             (lambda x: np.sign(x) * np.abs(x) ** morphology_gamma,
              lambda x: np.sign(x) * np.abs(x) ** (1 / morphology_gamma)),
             vmin=-1, vmax=1)
-        plots.append(('morphological', 'Morphological similarity matrix',
+        plots.append(('morphological', 'Morphological similarity',
                       dict(vmin=-1, vmax=1, set_diagonal_max=True, custom_norm=morphology_norm, cbar_label='Morphological similarity')))
     for key, title, options in plots:
         output_path = config['outputs'][key]

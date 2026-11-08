@@ -2,10 +2,10 @@
 
 直接运行。依赖 numpy、pandas、matplotlib。
 排除对角线，保留两个方向。先对每个 C>0 取自然对数，再计算箱内平均。
-基因、空间、ontology 在[0,1]分10箱，形态学在[-1,1]分10箱。
+基因、空间、ontology 在[0,1]分10箱，形态学先按 (x+1)/2 归一化到[0,1]再分10箱。
 区间左闭右开，最后一箱包含右端点。空箱记为NaN且不参与拟合。
-基因和ontology隐藏左侧两个空箱，但CSV保留完整统计。
-散点面积按全部脑区对数的 log(n) 统一缩放；四维度横向合图，共用纵轴刻度。
+空箱不绘制散点，CSV保留完整统计。
+散点面积按 C>0 脑区对数的 log(n) 统一缩放；四维度在同一坐标轴中绘制折线散点及虚线加权拟合。
 """
 from pathlib import Path
 import numpy as np
@@ -72,115 +72,87 @@ def fit_bins(table):
 
 
 def draw_plot(panels, destination):
-    # n 为区间内全部脑区对数（包括连接为零者），四图共用 log(n) 尺度。
-    # 将 log(n) 的全局范围映射到 60–1200 pt²，放大散点面积差异。
-    counts = np.concatenate([table.loc[table.n_total_pairs > 0, 'n_total_pairs'].to_numpy(dtype=float)
-                             for _, _, table, _, _ in panels])
+    # 保留原始分箱坐标、weighted 拟合及全局 log(n) 散点面积编码。
+    palette = {
+        'gene': ('Transcriptomic', '#C99A16', '#EBCB66'),
+        'spatial': ('Spatial', '#549D80', '#A4D3BD'),
+        'ontology': ('Ontological', '#8881C5', '#C2BDEB'),
+        'morphology': ('Morphological', '#609CD0', '#B0D1EF'),
+    }
+    counts = np.concatenate([
+        table.loc[table.n_nonzero_pairs > 0, 'n_nonzero_pairs'].to_numpy(dtype=float)
+        for _, _, table, _, _ in panels])
     log_min, log_max = np.log(counts).min(), np.log(counts).max()
-    # 共同刻度覆盖所有分箱均值和拟合线，额外空间用于标注。
-    all_values = []
-    for _, _, table, fit, _ in panels:
-        valid = table.loc[table.mean_lnC.notna()]
-        all_values.extend(valid.mean_lnC.to_numpy())
-        if len(valid) and np.isfinite(fit['slope']):
-            all_values.extend(fit['slope'] * np.array([valid.midpoint.min(), valid.midpoint.max()]) + fit['intercept'])
-    if all_values:
-        lo, hi = min(all_values), max(all_values)
-        padding = max((hi-lo)*.06, .15)
-        y_limits = (lo-padding, hi+padding)
-        y_ticks = MaxNLocator(nbins=6).tick_values(*y_limits)
-        y_ticks = y_ticks[(y_ticks >= y_limits[0]) & (y_ticks <= y_limits[1])]
-    else:
-        y_ticks = np.linspace(-1, 1, 5)
-        y_limits = (-1., 1.)
-    fig, axes = plt.subplots(1, 4, figsize=(72.8, 15), sharey=True)
-    for ax, (key, label, table, fit, edges) in zip(axes.flat, panels):
-        if key in ('gene', 'ontology'):
-            if table.iloc[:2].n_total_pairs.sum() != 0:
-                raise ValueError('Cannot hide the first two bins: they contain data')
-            table, edges = table.iloc[2:], edges[2:]
-        valid = table.loc[table.mean_lnC.notna()]
-        log_n = np.log(valid.n_total_pairs.to_numpy(dtype=float))
-        sizes = (60 + 1140 * (log_n - log_min) / (log_max - log_min)
-                 if log_max > log_min else np.full(len(valid), 630.))
-        ax.scatter(valid.midpoint, valid.mean_lnC, s=sizes,
-                   linewidths=1.8, edgecolors='#246B9E', color='#246B9E',
-                   label='Mean ln C per bin', zorder=3)
-        predicted = np.array([])
-        if np.isfinite(fit['slope']):
-            x = np.array([valid.midpoint.min(), valid.midpoint.max()])
-            predicted = fit['slope'] * x + fit['intercept']
-            ax.plot(x, predicted, color='#C75A23', lw=3.5,
-                    label='Weighted linear fit')
-        annotations = []
-        for row in table.itertuples():
-            if np.isfinite(row.mean_lnC):
-                annotations.append(ax.annotate(
-                    f'$n$={row.n_total_pairs:,}',
-                    (row.midpoint, row.mean_lnC), xytext=(0, 18),
-                    textcoords='offset points', ha='center', fontsize=31))
-            else:
-                ax.text(row.midpoint, .025, f'$n$={row.n_total_pairs:,} (no positive C)', transform=ax.get_xaxis_transform(),
-                        ha='center', fontsize=31, color='#68737D')
-        ax.set(xlim=(edges[0], edges[-1]), ylim=y_limits)
-        ax.set_yticks(y_ticks)
-        ax.tick_params(axis='y', labelleft=True)
-        ax.set_xlabel(label, labelpad=20)
-        ax.set_xticks(edges)
-        ax.spines[['left', 'bottom']].set_linewidth(2.5)
-        ax.tick_params(axis='both', width=2.2, length=8, pad=9)
+    style = {'font.family': 'DejaVu Sans', 'font.size': 18,
+             'axes.labelsize': 21, 'axes.titlesize': 24,
+             'xtick.labelsize': 16.5, 'ytick.labelsize': 16.5,
+             'legend.fontsize': 16.5}
+    with plt.rc_context(style):
+        fig, ax = plt.subplots(figsize=(17.5, 10))
+        fit_handles = []
+        for key, label, table, fit, edges in panels:
+            name, color, fit_color = palette[key]
+            table = table.sort_values('midpoint')
+            valid = table.loc[table.mean_lnC.notna()]
+            log_n = np.log(valid.n_nonzero_pairs.to_numpy(dtype=float))
+            sizes = (35 + 165 * (log_n-log_min)/(log_max-log_min)
+                     if log_max > log_min else np.full(len(valid), 117.5))
+            # NaN 保留在折线序列中，避免跨越空箱连接。
+            ax.plot(table.midpoint, table.mean_lnC, color=color, lw=2, zorder=2)
+            ax.scatter(valid.midpoint, valid.mean_lnC, s=sizes, color=color,
+                       edgecolors='white', linewidths=.6, zorder=3)
+            from matplotlib.lines import Line2D
+            fit_handles.append(Line2D([], [], color=color, marker='o', lw=2,
+                                      markersize=7, label=name))
+            if len(valid) and np.isfinite(fit['slope']):
+                x = np.array([valid.midpoint.min(), valid.midpoint.max()])
+                ax.plot(x, fit['slope']*x+fit['intercept'], color=fit_color,
+                        lw=3.5, linestyle='--', zorder=1)
+        ax.set(xlim=(min(p[4][0] for p in panels), max(p[4][-1] for p in panels)),
+               xlabel='Similarity / spatial closeness (bin midpoint)',
+               ylabel='Mean ln(C), C > 0', title='Mean log connectivity across four dimensions')
+        ax.set_xticks(np.linspace(0, 1, 11))
+        ax.margins(y=.12)
+        ax.set_ylim(bottom=-10.5)
+        ax.set_yticks(np.arange(-10.5, ax.get_ylim()[1] + 1e-9, 1.5))
         ax.spines[['top', 'right']].set_visible(False)
-        r2 = fit['r_squared']
-        fit_text = f'Weighted $R^2$ = {r2:.4f}' if np.isfinite(r2) else 'Weighted $R^2$: undefined'
-        fit_label = ax.text(.5, .97, fit_text, transform=ax.transAxes,
-                            ha='center', va='top', color='#C75A23', fontsize=44)
-        ax._count_annotations = annotations
-        ax._fit_annotation = fit_label
-    fig.suptitle('Mean log connectivity strength across four dimensions', y=.985, fontsize=62)
-    fig.supylabel('ln ( Connectivity strength )', x=.030, fontsize=51)
-    handles, labels = axes.flat[0].get_legend_handles_labels()
-    # markerscale=2 使图例标记的线性尺寸加倍（面积为四倍）。
-    legend = fig.legend(handles, labels, loc='upper center',
-                        bbox_to_anchor=(.5, .92), ncol=2, frameon=False,
-                        markerscale=2, handlelength=2.8)
-    for line in legend.get_lines():
-        line.set_linewidth(7)
-    fig.subplots_adjust(left=.055, right=.99, bottom=.15, top=.79,
-                        wspace=.23)
-    fig.canvas.draw()
-    renderer = fig.canvas.get_renderer()
-    for ax in axes.flat:
-        occupied = [ax._fit_annotation.get_window_extent(renderer).expanded(1.04, 1.15)]
-        for annotation in ax._count_annotations:
-            for offset in list(range(26, 260, 6)) + list(range(-36, -260, -6)):
-                annotation.set_position((0, offset))
-                box = annotation.get_window_extent(renderer)
-                dx = max(ax.bbox.x0 - box.x0, 0) - max(box.x1 - ax.bbox.x1, 0)
-                annotation.set_position((dx * 72 / fig.dpi, offset))
-                box = annotation.get_window_extent(renderer).expanded(1.04, 1.15)
-                if box.y0 >= ax.bbox.y0 and box.y1 <= ax.bbox.y1 and not any(box.overlaps(other) for other in occupied):
-                    occupied.append(box)
-                    break
-            else:
-                raise RuntimeError('Unable to place count labels without overlap')
-    fig.savefig(destination.with_name(destination.stem + '_preview.png'), dpi=80)
-    fig.savefig(destination, dpi=600)
-    plt.close(fig)
+        ax.grid(False)
+        ax.set_axisbelow(True)
+        dimension_legend = ax.legend(handles=fit_handles, loc='upper left',
+                  bbox_to_anchor=(1.02, .43), borderaxespad=0, frameon=False)
+        ax.add_artist(dimension_legend)
+        ax.legend(handles=[Line2D([], [], color='#888888', lw=3.5,
+                                  linestyle='--', label='Weighted linear fit')],
+                  loc='upper left', bbox_to_anchor=(1.02, .99),
+                  borderaxespad=0, frameon=False, fontsize=15, handlelength=2.8)
+        text_colors = {'gene': '#A37C12', 'spatial': '#39785F',
+                       'ontology': '#655D9E', 'morphology': '#4179A8'}
+        for i, (key, _, _, fit, _) in enumerate(panels):
+            ax.text(1.03, .91 - i*.06,
+                    f"Weighted $R^2$ = {fit['r_squared']:.4f}",
+                    transform=ax.transAxes, va='top', fontsize=15,
+                    color=text_colors[key])
+        ax.text(1.03, .58, 'Marker area: scaled log(n)\nn = region pairs with C > 0 per bin',
+                transform=ax.transAxes, va='top', fontsize=15, linespacing=1.6)
+        fig.subplots_adjust(left=.10, right=.69, bottom=.13, top=.90)
+        fig.savefig(destination.with_name(destination.stem + '_preview.png'), dpi=120)
+        fig.savefig(destination, dpi=600)
+        plt.close(fig)
 
 
 def main():
-    data = Path(r'C:\Users\20463\Desktop\test')
-    output = Path(__file__).resolve().parent / 'binned_mean_lnC_linear'
+    data = Path('/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA')
+    output = Path('/home/csy/TranscriptomicConnectome/pics/Zhuang-ABCA/multidimensional') / 'binned_mean_lnC_linear'
     specs = [
-        ('gene', 'Transcriptomic similarity', 185, 0, 'brain_region_correlation_1_185x185.csv'),
+        ('gene', 'Transcriptomic similarity', 185, 0, 'genetic/brain_region_correlation_1_185x185.csv'),
         ('spatial', 'Spatial closeness', 185, 0,
-         'spatial_closeness_full_regions_185x185_inverse_normalized_diagonalmax.csv'),
+         'spatial/spatial_closeness_full_regions_185x185_inverse_normalized_diagonalmax.csv'),
         ('ontology', 'Ontological similarity', 185, 0,
-         'topological_similarity_185x185_normalized_diagonalmax.csv'),
-        ('morphology', 'Morphological similarity', 109, -1,
-         'region_pearson_corr_zscore_109x109.csv'),
+         'topological/topological_similarity_185x185_normalized_diagonalmax.csv'),
+        ('morphology', 'Morphological similarity', 109, 0,
+         'morphology/region_pearson_corr_zscore_109x109.csv'),
     ]
-    connection = read_matrix(data / 'connectivity_bilateral_sum_filtered_1_185x185.csv', 185)
+    connection = read_matrix(data / 'connectivity/connectivity_bilateral_sum_filtered_1_185x185.csv', 185)
     output.mkdir(parents=True, exist_ok=True)
     plt.rcParams.update({'font.family': 'DejaVu Sans', 'mathtext.fontset': 'dejavusans', 'mathtext.default': 'it', 'font.size': 38, 'axes.titlesize': 55, 'axes.labelsize': 51,
                          'xtick.labelsize': 38, 'ytick.labelsize': 38, 'legend.fontsize': 42})
@@ -188,7 +160,10 @@ def main():
     panels = []
     for key, label, n, lower, filename in specs:
         edges = np.linspace(lower, 1, 11)
-        table = summarize(connection, read_matrix(data / filename, n), edges)
+        grouping = read_matrix(data / filename, n)
+        if key == 'morphology':
+            grouping = (grouping + 1.0) / 2.0
+        table = summarize(connection, grouping, edges)
         fit = fit_bins(table)
         table.to_csv(output / f'{key}_mean_lnC_bins.csv', index=False, encoding='utf-8-sig')
         panels.append((key, label, table, fit, edges))

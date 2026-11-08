@@ -18,11 +18,15 @@ import pandas as pd
 VERSIONS = ('all', 'positive', 'strong')
 
 # 组图使用的统一字号（单位：pt）。
-TITLE_FONT_SIZE = 38
-LABEL_FONT_SIZE = 32
-TICK_FONT_SIZE = 25
-LEGEND_FONT_SIZE = 25
-COUNT_FONT_SIZE = 22
+TITLE_FONT_SIZE = 52
+LABEL_FONT_SIZE = 44
+TICK_FONT_SIZE = 35
+LEGEND_FONT_SIZE = 35
+COUNT_FONT_SIZE = 32
+TOTAL_COUNT_FONT_SIZE = 28
+STRUCTURE_FONT_SIZE = 38
+RATIO_FONT_SIZE = 29
+FIGURE_HEIGHT = 13
 
 
 def read_matrix(path):
@@ -94,7 +98,7 @@ def structure_labels(ax, y=-.16, label_gap=.07):
                 transform=ax.get_xaxis_transform(), clip_on=False)
         display_label = label
         ax.text((POSITIONS[first]+POSITIONS[last])/2, y-label_gap, display_label, ha='center', va='top',
-                fontsize=24, fontweight='normal', color=color, transform=ax.get_xaxis_transform())
+                fontsize=STRUCTURE_FONT_SIZE, fontweight='normal', color=color, transform=ax.get_xaxis_transform())
 
 
 def style_axes(ax):
@@ -123,14 +127,16 @@ def save_outputs(conn, values, groups, output_dir, gene=False, png_dpi=600, over
     rng = np.random.default_rng(2026)
     if gene:
         from matplotlib.patches import Patch
-        fig, ax = plt.subplots(figsize=(FIGURE_WIDTH, 10))
+        fig, ax = plt.subplots(figsize=(FIGURE_WIDTH, FIGURE_HEIGHT))
         colors = ('#a6cee3', '#59ad80', '#e76f51')
         labels = ('All pairs', 'Connected pairs', 'Strongly connected pairs')
         for version, offset, color in zip(VERSIONS, (-.25, 0, .25), colors):
             for pos, category in zip(POSITIONS, ORDER):
                 data = distributions[version][category]
                 if not len(data):
-                    ax.text(pos+offset, .025, r'$\mathit{n}$=0', rotation=90, fontsize=18,
+                    if version == 'strong':
+                        continue
+                    ax.text(pos+offset, .025, r'$\mathit{n}$=0', rotation=90, fontsize=COUNT_FONT_SIZE,
                             ha='center', transform=ax.get_xaxis_transform(), color=color)
                     continue
                 ax.boxplot([data], positions=[pos+offset], widths=.21,
@@ -138,20 +144,27 @@ def save_outputs(conn, values, groups, output_dir, gene=False, png_dpi=600, over
                            boxprops={'facecolor': color, 'edgecolor': '#444444', 'linewidth': 2.2},
                            medianprops={'color': '#222222', 'linewidth': 2.8},
                            whiskerprops={'color': '#555555', 'linewidth': 2.2}, capprops={'color': '#555555', 'linewidth': 2.2},
-                           flierprops={'marker': 'o', 'markersize': 5,
+                           flierprops={'marker': 'o', 'markersize': 8,
                                        'markerfacecolor': color, 'markeredgecolor': color, 'alpha': .8})
-        ax.legend(handles=[Patch(facecolor=c, label=l) for c, l in zip(colors, labels)],
-                  loc='upper center', bbox_to_anchor=(.5, 1.20), ncol=3, frameon=False, fontsize=LEGEND_FONT_SIZE)
+        off_diagonal = values.to_numpy()[~np.eye(len(values), dtype=bool)]
+        transcriptomic_threshold = float(off_diagonal.mean() + off_diagonal.std(ddof=0))
+        boundary = ax.axhline(transcriptomic_threshold, color='#909090', ls='--', lw=2.8,
+                              label=f'Mean + SD = {transcriptomic_threshold:.3f}', zorder=4)
+        legend = ax.legend(handles=[Patch(facecolor=c, label=l) for c, l in zip(colors, labels)] + [boundary],
+                           loc='upper center', bbox_to_anchor=(.5, 1.20), ncol=4,
+                           frameon=False, fontsize=LEGEND_FONT_SIZE)
+        for line in legend.get_lines():
+            line.set_linewidth(2 * boundary.get_linewidth())
         ax.set_ylabel('Transcriptomic similarity', fontsize=LABEL_FONT_SIZE)
-        ax.set_title('Intra-structure transcriptomic similarity', fontsize=TITLE_FONT_SIZE, pad=96)
+        ax.set_title('Intra-structure transcriptomic similarity', fontsize=TITLE_FONT_SIZE, pad=132)
         style_axes(ax)
         structure_labels(ax)
-        fig.subplots_adjust(left=2.53/FIGURE_WIDTH, right=1-.33/FIGURE_WIDTH, bottom=.26, top=.74)
+        fig.subplots_adjust(left=3.3/FIGURE_WIDTH, right=1-.33/FIGURE_WIDTH, bottom=.26, top=.74)
         filename = 'gene_correlation_grouped_boxplot.png'
         densities = None
     else:
         from matplotlib.patches import Rectangle
-        fig = plt.figure(figsize=(FIGURE_WIDTH, 13))
+        fig = plt.figure(figsize=(FIGURE_WIDTH, FIGURE_HEIGHT))
         grid = fig.add_gridspec(2, 1, height_ratios=(9, 1), hspace=.08)
         ax = fig.add_subplot(grid[0])
         density_ax = fig.add_subplot(grid[1], sharex=ax)
@@ -163,28 +176,28 @@ def save_outputs(conn, values, groups, output_dir, gene=False, png_dpi=600, over
                 parts = ax.violinplot([log_data], positions=[pos], widths=.8,
                                       showmeans=True, showmedians=False, showextrema=False, points=300)
                 for body in parts['bodies']:
-                    body.set(facecolor='#a6cee3', edgecolor='#477ba4', linewidth=2.2, alpha=.8)
-                parts['cmeans'].set(color='#365a75', linewidth=2.8)
+                    body.set(facecolor='#b5d8c6', edgecolor='#719984', linewidth=2.2, alpha=1)
+                parts['cmeans'].set(color='#547d66', linewidth=2.8)
             elif len(data):
-                ax.hlines(log_data[0], pos-.25, pos+.25, color='#477ba4', lw=2.8)
+                ax.hlines(log_data[0], pos-.25, pos+.25, color='#719984', lw=2.8)
             else:
                 ax.text(pos, .03, r'$\mathit{n}$=0', ha='center', fontsize=COUNT_FONT_SIZE, transform=ax.get_xaxis_transform())
             strong = distributions['strong'][category]
-            ax.text(pos, 1.005, rf'$\mathit{{n}}$={len(strong)}', color='#e65f3c',
+            ax.text(pos, .975, rf'$\mathit{{n}}$={len(strong)}', color='#e65f3c',
                     ha='center', va='bottom', fontsize=COUNT_FONT_SIZE,
                     transform=ax.get_xaxis_transform(), zorder=6)
             ax.scatter(pos+rng.uniform(-.15, .15, len(strong)), np.log(strong),
-                       s=64, c='#e65f3c', edgecolors='white', linewidths=.65, zorder=5,
+                       s=144, c='#e65f3c', edgecolors='white', linewidths=.65, zorder=5,
                        label='Strongly connected pairs' if pos == 0 else None)
             n_total = len(distributions['all'][category])
             ax.text(pos, .025, rf'$\mathit{{N}}$={n_total}', color='black',
-                    ha='center', va='bottom', fontsize=COUNT_FONT_SIZE,
+                    ha='center', va='bottom', fontsize=TOTAL_COUNT_FONT_SIZE,
                     transform=ax.get_xaxis_transform(), zorder=6)
             density = 100*len(data)/n_total if n_total else np.nan
             densities.append(density)
-            density_ax.add_patch(Rectangle((pos-.37, .10), .74, .25, color='#e8edf1', lw=0))
+            density_ax.add_patch(Rectangle((pos-.37, .10), .74, .25, color='#e8f0eb', lw=0))
             if n_total:
-                density_ax.add_patch(Rectangle((pos-.37, .10), .74*density/100, .25, color='#477ba4', lw=0))
+                density_ax.add_patch(Rectangle((pos-.37, .10), .74*density/100, .25, color='#719984', lw=0))
             density_ax.text(pos, .53, f'{density:.1f}%' if n_total else 'N/A',
                             ha='center', va='center', fontsize=COUNT_FONT_SIZE, fontweight='normal')
         if threshold > 0:
@@ -192,7 +205,8 @@ def save_outputs(conn, values, groups, output_dir, gene=False, png_dpi=600, over
                        label=f'ln(raw mean + 3 SD) = {np.log(threshold):.3f}')
         ax.margins(y=.12)  # Reserve space below the violins for total-pair counts.
         ax.set_ylabel('ln(connectivity strength)', fontsize=LABEL_FONT_SIZE)
-        ax.set_title('Intra-structure connectivity', fontsize=TITLE_FONT_SIZE, pad=96)
+        ax.yaxis.set_label_coords(-.045, .65)
+        ax.set_title('Intra-structure connectivity', fontsize=TITLE_FONT_SIZE, pad=132)
         legend = ax.legend(loc='upper center', bbox_to_anchor=(.5, 1.22), ncol=2,
                            frameon=False, fontsize=LEGEND_FONT_SIZE, markerscale=2)
         # Legend dots have twice the diameter; threshold line has twice the linewidth.
@@ -205,10 +219,10 @@ def save_outputs(conn, values, groups, output_dir, gene=False, png_dpi=600, over
         density_ax.set_xticks(POSITIONS, ORDER, fontsize=TICK_FONT_SIZE)
         density_ax.tick_params(axis='x', length=0, pad=8)
         density_ax.spines[:].set_visible(False)
-        density_ax.set_ylabel('Connection\nratio (%)', rotation=0, fontsize=20,
+        density_ax.set_ylabel('Connection\nratio (%)', rotation=0, fontsize=RATIO_FONT_SIZE,
                               ha='right', va='center', labelpad=12)
         structure_labels(density_ax, y=-1.02, label_gap=.30)
-        fig.subplots_adjust(left=2.53/FIGURE_WIDTH, right=1-.33/FIGURE_WIDTH, bottom=.26, top=.77)
+        fig.subplots_adjust(left=3.3/FIGURE_WIDTH, right=1-.33/FIGURE_WIDTH, bottom=.26, top=.77)
         filename = 'connectivity_ln_violin.png'
     fig.savefig(output_dir / filename, dpi=png_dpi, facecolor='white')
     plt.close(fig)
@@ -231,6 +245,10 @@ def save_outputs(conn, values, groups, output_dir, gene=False, png_dpi=600, over
                     violin_center_line='Arithmetic mean of ln(C) among positive within-division pairs',
                     density_definition='100 * n(C > 0) / n(all within-structure off-diagonal pairs)',
                     ALL_definition='Entire matrix excluding diagonal, including between-category pairs')
+    if gene:
+        metadata.update(transcriptomic_threshold=transcriptomic_threshold,
+                        transcriptomic_threshold_definition='full transcriptomic matrix off-diagonal mean + SD (ddof=0)',
+                        plotted_threshold=transcriptomic_threshold)
     (output_dir / f'{prefix}_metadata.json').write_text(json.dumps(metadata, indent=2), encoding='utf-8')
     print(f'Strong connectivity threshold: {threshold:.10f}\nOutput: {output_dir.resolve()}')
     return summary

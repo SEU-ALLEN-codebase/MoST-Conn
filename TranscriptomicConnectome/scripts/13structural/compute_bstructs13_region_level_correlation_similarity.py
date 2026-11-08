@@ -4,6 +4,7 @@
 保留原脚本的有向元素计数方式（两个方向分别计数）。
 与 compute_bstructs13_connectivity_similarity.py 放在同一目录运行。
 固定解剖顺序，同框比较全部、非零连接和强连接脑区对。
+虚线为转录组矩阵非对角线元素的 mean + SD（ddof=0），不改变连接分组。
 """
 from pathlib import Path
 

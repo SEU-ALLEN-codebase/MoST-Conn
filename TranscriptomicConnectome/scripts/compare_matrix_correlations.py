@@ -1,8 +1,9 @@
-"""比较两个带脑区标签的 CSV，绘制五组非对角线脑区对的相关性。
+"""比较带行列脑区标签的两个 CSV，生成六组主图和四组阈值分组图。
 
 所有组排除对角线，保留 i→j 和 j→i，不进行对数转换。
-均值和总体标准差使用完整原始连接矩阵（含零值、对角线及上下三角）。
-边界值 mean 和 mean+3SD 分别归入不超过该边界的组。
+强/弱连接阈值使用完整矩阵（含零值和对角线）的 mean + 3SD；弱连接为非零且不超过该阈值。
+平均值分组也使用完整矩阵（含零值和对角线）的 mean。
+非零连接按强度从低到高分为四组；分位点处的并列值归入较低强度组。
 """
 
 import csv
@@ -62,12 +63,21 @@ def compare(connectivity, similarity, ddof=0, include_dcor=False):
     threshold = mean + 3 * sd
     off_diagonal = ~np.eye(connectivity.shape[0], dtype=bool)
     nonzero = off_diagonal & (connectivity != 0)
+    weights = connectivity[nonzero]
+    q25, q50, q75 = (np.quantile(weights, [0.25, 0.50, 0.75])
+                       if weights.size else (np.nan, np.nan, np.nan))
+    # 使用数值分位点划分，保持并列值在同一组；各组数量可能不完全相等。
     masks = {
         "All off-diagonal pairs": off_diagonal,
-        "Nonzero off-diagonal pairs": nonzero,
-        "Nonzero off-diagonal pairs ≤ mean": nonzero & (connectivity <= mean),
-        "Off-diagonal pairs: mean < C ≤ mean+3SD": off_diagonal & (connectivity > mean) & (connectivity <= threshold),
-        "Off-diagonal pairs: C > mean+3SD": off_diagonal & (connectivity > threshold),
+        "Off-diagonal connected pairs": nonzero,
+        "Weak-connectivity pairs": nonzero & (connectivity <= threshold),
+        "High-connectivity pairs": off_diagonal & (connectivity > threshold),
+        "Connected 0–25% (weakest)": nonzero & (connectivity <= q25),
+        "Connected 25–50%": nonzero & (connectivity > q25) & (connectivity <= q50),
+        "Connected 50–75%": nonzero & (connectivity > q50) & (connectivity <= q75),
+        "Connected >75% (strongest)": nonzero & (connectivity > q75),
+        "Connected at/below-mean pairs": nonzero & (connectivity <= mean),
+        "Above-mean pairs": off_diagonal & (connectivity > mean),
     }
     results = []
     for group, mask in masks.items():
@@ -76,26 +86,48 @@ def compare(connectivity, similarity, ddof=0, include_dcor=False):
     return results, mean, sd, threshold
 
 
+THRESHOLD_GROUPS = {
+    "Weak-connectivity pairs", "High-connectivity pairs",
+    "Connected at/below-mean pairs", "Above-mean pairs",
+}
+
+
 def plot_results(results, output_dir, threshold, include_dcor=False):
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    _plot_panel(results, output_dir, include_dcor)
+    for panel, subset in (
+        ("", [r for r in results if r["group"] not in THRESHOLD_GROUPS]),
+        ("_threshold_groups", [r for r in results if r["group"] in THRESHOLD_GROUPS]),
+    ):
+        if subset:
+            _plot_panel(subset, output_dir, include_dcor, panel)
 
 
 def _plot_panel(results, output_dir, include_dcor=False, panel=""):
 
     metrics = ["spearman", "dcor"] if include_dcor else ["spearman"]
     labels = ["Spearman’s ρ", "dCor"] if include_dcor else ["Spearman’s ρ"]
-    colors = ["#ED7D31", "#70AD47", "#8064A2", "#4472C4",
-              "#D45087", "#008B8B", "#B58B00", "#777777",
-              "#8C564B", "#17BECF"]
+    # Bind colors to group names so filtering panels does not shift the palette.
+    group_colors = {
+        "All off-diagonal pairs": "#A6CEE4",
+        "Off-diagonal connected pairs": "#59AD80",
+        "Connected 0–25% (weakest)": "#72A86A",
+        "Connected 25–50%": "#ADBA65",
+        "Connected 50–75%": "#D4B35F",
+        "Connected >75% (strongest)": "#DE934D",
+        "Weak-connectivity pairs": "#ED7D31",
+        "High-connectivity pairs": "#70AD47",
+        "Connected at/below-mean pairs": "#8064A2",
+        "Above-mean pairs": "#4472C4",
+    }
+    colors = [group_colors[result["group"]] for result in results]
     fig, ax = plt.subplots(figsize=(21, 9), facecolor="white")
     ax.set_facecolor("white")
     centers = np.arange(len(metrics)) * (len(results) * 0.20 + 0.40)
     for i, (result, color) in enumerate(zip(results, colors)):
         y = centers + (i - (len(results) - 1) / 2) * 0.20
         values = [result[m] for m in metrics]
-        display_group = result["group"].replace(": mean", ":\nmean").replace(": C", ":\nC")
+        display_group = result["group"].replace("All off-diagonal pairs", "Off-diagonal pairs")
         legend_label = f"{display_group}\n(n={result['n_pairs']:,})"
         ax.barh(y, values, height=0.17, color=color,
                 label=legend_label, zorder=3)
@@ -111,7 +143,7 @@ def _plot_panel(results, output_dir, include_dcor=False, panel=""):
     ax.set_yticks([])
     ax.invert_yaxis()
     # Tick range is separate from padding needed for the bar-end labels.
-    tick_min = min(0.0, np.floor(min(finite, default=0) * 10) / 10)
+    tick_min = -0.1 if panel else 0.0
     ax.set_xticks(np.round(np.arange(tick_min, 0.401, 0.1), 1))
     ax.set_xlim(tick_min, max(0.48, max(finite, default=0) + 0.065))
     ax.axvline(0, color="#AAAAAA", lw=1)
@@ -122,14 +154,19 @@ def _plot_panel(results, output_dir, include_dcor=False, panel=""):
     ax.tick_params(axis="x", labelsize=24)  # 放大横轴刻度字号
     fig.suptitle("Similarity between the two matrices", fontsize=42, y=0.94)
     ax.set_xlabel("Spearman correlation coefficient" if not include_dcor else "Correlation coefficient", fontsize=30, labelpad=18)
-    handles, legend_labels = ax.get_legend_handles_labels()
-    fig.legend(handles, legend_labels, loc="center left", bbox_to_anchor=(0.025, 0.50),
-               frameon=False, fontsize=24, labelspacing=0.8,
-               handlelength=1.5, handletextpad=0.6, borderaxespad=0)
-    fig.subplots_adjust(left=0.51, right=0.96, top=0.84, bottom=0.16)
+    ax.legend(loc="center left", bbox_to_anchor=(1.04, 0.43), frameon=False,
+              fontsize=28, labelspacing=0.5, handlelength=1.5, handletextpad=0.6, borderaxespad=0)
+    fig.subplots_adjust(left=0.06, right=0.53, top=0.84, bottom=0.16)
     suffix = "with_dcor" if include_dcor else "without_dcor"
-    fig.savefig(output_dir / f"matrix_correlations{panel}_{suffix}.png", dpi=600, facecolor="white")
-    fig.savefig(output_dir / f"matrix_correlations{panel}_{suffix}_preview.png", dpi=100, facecolor="white")
+    # Remove half of the unused right margin without changing the plot layout.
+    from matplotlib.transforms import Bbox
+    fig.canvas.draw()
+    content_right = fig.get_tightbbox(fig.canvas.get_renderer()).x1
+    width, height = fig.get_size_inches()
+    cropped_width = (width + min(width, content_right)) / 2
+    crop = Bbox.from_bounds(0, 0, cropped_width, height)
+    fig.savefig(output_dir / f"matrix_correlations{panel}_{suffix}.png", dpi=600, facecolor="white", bbox_inches=crop)
+    fig.savefig(output_dir / f"matrix_correlations{panel}_{suffix}_preview.png", dpi=100, facecolor="white", bbox_inches=crop)
     plt.close(fig)
 
 
@@ -169,7 +206,7 @@ def main():
     print(f"mean={mean:.10g}, SD={sd:.10g}, strong_threshold={threshold:.10g}, weak_threshold={threshold:.10g}, ddof={ddof}")
     for result in results:
         print(result)
-    print(f"Saved to: {output_dir}/matrix_correlations_{suffix}.png")
+    print(f"Saved to: {output_dir}")
 
 
 if __name__ == "__main__":
