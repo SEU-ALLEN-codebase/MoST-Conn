@@ -74,7 +74,7 @@ def main():
     xx = np.linspace(x.min(), x.max(), 200)
     ax.plot(xx, fit.params[0] + fit.params[1]*xx, color='#145A32', lw=2)
     pearson_r = np.corrcoef(x, y)[0, 1]
-    ax.text(.03, .97, f'$N$={len(pairs)}\nrobust fit (Pearson r={pearson_r:.3f})',
+    ax.text(.03, .97, f'$N$={len(pairs)}\nPearson r={pearson_r:.3f}',
             transform=ax.transAxes, va='top', fontsize=26, math_fontfamily='dejavusans',
             bbox=dict(facecolor='white', alpha=.9, edgecolor='none'))
     ax.set_xlabel('ln(Connectivity strength)', fontsize=34, labelpad=14)

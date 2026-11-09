@@ -212,7 +212,7 @@ def draw_landscape(frames,output,xkey,ykey):
     ylabel,ymin,ymax,hy=dimensions[ykey]
     gx=np.linspace(xmin,xmax,85); gy=np.linspace(ymin,ymax,85)
     suffix=f'{ykey}_vs_{xkey}'
-    fig,axes=plt.subplots(1,2,figsize=(15,6.8),sharex=True,sharey=True)
+    fig,axes=plt.subplots(2,1,figsize=(12,19),sharex=True,sharey=True)
     records=[]
     for ax,mode in zip(axes,('all','nonzero')):
         d=data if mode=='all' else data.loc[data.connection!=0]
@@ -233,13 +233,66 @@ def draw_landscape(frames,output,xkey,ykey):
             ax.clabel(contours,fmt={0:'ρ = 0'},fontsize=10)
         ax.set(title=f'{NAMES[mode]} | {len(d):,} directed pairs',xlabel=xlabel,xlim=(xmin,xmax),ylim=(ymin,ymax),facecolor='#EEEEEE')
         ax.spines[['top','right']].set_visible(False)
-    axes[0].set_ylabel(ylabel)
-    fig.subplots_adjust(left=.08,right=.87,bottom=.19,top=.86,wspace=.15)
-    cb=fig.colorbar(im,cax=fig.add_axes([.9,.23,.017,.58])); cb.set_label('Local Spearman ρ')
-    fig.suptitle('2D connectivity–transcriptome coupling',fontsize=21,y=.97)
-    fig.text(.48,.04,f'{len(frames["gene"])} matched regions; off-diagonal directed pairs. Local ellipse half-widths: {hx:.2f} {xkey} / {hy:.2f} {ykey}.\nAt least 30 unordered pairs per window; gray = insufficient support or undefined correlation. White = descriptive zero contour.',ha='center',fontsize=10,linespacing=1.8)
+        ax.set_box_aspect(1)
+        ax.set_xticks(np.linspace(xmin,xmax,5))
+        ax.set_yticks(np.linspace(ymin,ymax,5))
+        ax.tick_params(pad=8)
+        ax.set_title(ax.get_title(),pad=24)
+        ax.tick_params(axis='both',labelsize=19,width=2)
+        for spine in ax.spines.values():
+            spine.set_linewidth(2.2)
+    for ax in axes:
+        ax.set_ylabel(ylabel,fontsize=30,labelpad=16)
+        ax.set_xlabel(xlabel,fontsize=30,labelpad=16)
+        ax.title.set_fontsize(27)
+        ax.tick_params(labelbottom=True)
+    fig.subplots_adjust(left=.14,right=.83,bottom=.14,top=.91,hspace=.55)
+    cb=fig.colorbar(im,cax=fig.add_axes([.88,.24,.025,.50])); cb.set_label('Local Spearman ρ',fontsize=23)
+    cb.set_ticks(np.linspace(-1,1,5))
+    cb.ax.tick_params(labelsize=19,width=2)
+    cb.outline.set_linewidth(2.2)
+    fig.suptitle('2D connectivity–transcriptome coupling',fontsize=27,y=.98)
+    fig.text(.48,.04,f'{len(frames["gene"])} matched regions; off-diagonal directed pairs. Local ellipse half-widths: {hx:.2f} {xkey} / {hy:.2f} {ykey}.\nAt least 30 unordered pairs per window; gray = insufficient support or undefined correlation. White = descriptive zero contour.',ha='center',fontsize=12,linespacing=1.8)
     save_figure(fig,output,f'spearman_2d_{suffix}')
     pd.DataFrame(records).to_csv(output/f'local_spearman_{suffix}.csv',index=False)
+
+
+def draw_3d_landscape(frames,output):
+    """Joint 3D neighborhoods, not folded 2D marginal maps."""
+    from scipy.spatial import cKDTree
+    data=pair_data(frames)
+    keys=['spatial','ontology','morphology']
+    widths=np.array([.10,.10,.20])
+    grid=np.array(np.meshgrid(np.linspace(0,1,21),np.linspace(0,1,21),np.linspace(-1,1,21),indexing='ij')).reshape(3,-1).T
+    records=[]
+    fig=plt.figure(figsize=(12,19))
+    for panel,mode in enumerate(('all','nonzero'),1):
+        d=data if mode=='all' else data.loc[data.connection!=0]
+        tree=cKDTree(d[keys].to_numpy()/widths)
+        for point,ids in zip(grid,tree.query_ball_point(grid/widths,1)):
+            g=d.iloc[ids]; count=g.pair.nunique()
+            value=rho(g.connection.to_numpy(),g.gene.to_numpy()) if count>=30 else np.nan
+            records.append(dict(mode=mode,**dict(zip(keys,point)),rho=value,n_pairs=count,n_directed=len(g)))
+        table=pd.DataFrame(records); v=table.loc[(table['mode']==mode)&table.rho.notna()]
+        ax=fig.add_subplot(2,1,panel,projection='3d')
+        im=ax.scatter(v.spatial,v.ontology,v.morphology,c=v.rho,cmap='RdBu_r',vmin=-.6,vmax=.6,s=24,alpha=1,depthshade=False)
+        ax.set(xlim=(0,1),ylim=(0,1),zlim=(-1,1),title=f'{NAMES[mode]} | {len(d):,} directed pairs')
+        ax.set_xlabel('Spatial closeness',labelpad=20,fontsize=21)
+        ax.set_ylabel('Ontological similarity',labelpad=20,fontsize=21)
+        ax.set_zlabel('Morphological similarity',labelpad=20,fontsize=21)
+        ax.title.set_fontsize(25)
+        ax.tick_params(labelsize=10); ax.view_init(elev=22,azim=-65)
+        ax.grid(True)
+        for axis in (ax.xaxis,ax.yaxis,ax.zaxis):
+            axis.pane.fill=False
+            axis.line.set_linewidth(2.2)
+        ax.set_box_aspect((1,1,1))
+    fig.subplots_adjust(left=.03,right=.81,top=.92,bottom=.12,hspace=.17)
+    cb=fig.colorbar(im,cax=fig.add_axes([.88,.29,.025,.43]),extend='both'); cb.set_label('Local Spearman ρ',fontsize=23)
+    fig.suptitle('Joint 3D connectivity–transcriptome coupling',fontsize=29)
+    fig.text(.5,.04,'109 matched regions. Each point: local Spearman(connectivity, transcriptomic similarity).\nEllipsoid half-widths: spatial 0.10 / ontological 0.10 / morphological 0.20; at least 30 unordered pairs.\nUnsupported locations omitted. Colors saturate at ±0.6; values are not significance tests.',ha='center',fontsize=14)
+    save_figure(fig,output,'spearman_3d_joint')
+    pd.DataFrame(records).to_csv(output/'local_spearman_3d.csv',index=False)
 
 
 def main():
@@ -290,6 +343,7 @@ def main():
     labels=morphology['gene'].index
     spatial=aligned['spatial']['spatial'].loc[labels,labels]
     ontology=aligned['ontology']['ontology'].loc[labels,labels]
+    draw_3d_landscape(dict(morphology,spatial=spatial,ontology=ontology),output)
     draw_landscape(dict(morphology,spatial=spatial),output,'spatial','morphology')
     draw_landscape(dict(aligned['spatial'],ontology=aligned['ontology']['ontology']),output,'spatial','ontology')
     draw_landscape(dict(morphology,ontology=ontology),output,'ontology','morphology')

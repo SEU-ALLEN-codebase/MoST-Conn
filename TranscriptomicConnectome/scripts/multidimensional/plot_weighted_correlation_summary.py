@@ -11,9 +11,8 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 
-ROOT = Path(__file__).resolve().parent
-SOURCE = ROOT / 'results' / 'scheme2_weighted_bubbles'
-OUTPUT = ROOT / 'summary'
+SOURCE = Path('/home/csy/TranscriptomicConnectome/pics/Zhuang-ABCA/multidimensional/linear/scheme2_weighted_bubbles')
+OUTPUT = SOURCE / 'summary'
 DIMENSIONS = [('spatial', 'Spatial closeness'),
               ('ontology', 'Ontological similarity'),
               ('morphology', 'Morphological similarity')]
@@ -64,11 +63,6 @@ def main():
     ymin=min(-.18,float(data.delta_rho.min())-.10)
     ymax=max(.55,float(data.delta_rho.max())+.10)
     ax.set(xlim=(xmin,xmax),ylim=(ymin,ymax))
-    from matplotlib.patches import Rectangle
-    for left,bottom,width,height,color in [
-            (0,0,xmax,ymax,'#F6F9F4'), (xmin,0,-xmin,ymax,'#F4F7FA'),
-            (0,ymin,xmax,-ymin,'#F9F6F0'), (xmin,ymin,-xmin,-ymin,'#F5F3F7')]:
-        ax.add_patch(Rectangle((left,bottom),width,height,fc=color,ec='none',zorder=0))
     ax.axvline(0,color='#8D959D',lw=1.3,ls='--',zorder=1)
     ax.axhline(0,color='#8D959D',lw=1.3,ls='--',zorder=1)
     # Offsets separate the nearby strong spatial/morphological estimates.
@@ -91,6 +85,9 @@ def main():
     ax.set_ylabel('Span in fitted Spearman’s ρ (Δρ)',labelpad=14)
     ax.spines[['top','right']].set_visible(False)
     ax.grid(False)
+    for spine in ax.spines.values():
+        spine.set_linewidth(2.2)
+    ax.tick_params(width=2)
     handles=[Line2D([],[],ls='none',marker='o',markersize=10*np.sqrt(2),color=c,label=label)
              for _,label,c in MODES]
     fig.legend(handles=handles,loc='upper center',bbox_to_anchor=(.53,.86),ncol=3,frameon=False)
