@@ -115,7 +115,7 @@ def plot_distribution(connectivity, regions, categories, output_path,
         indices = [i for i, _ in group]
         labels[(indices[0] + indices[-1]) // 2] = category
 
-    cmap = ListedColormap(['#FFFFFF', '#DDE4FF', '#F49B00', '#E14118'])
+    cmap = ListedColormap(['#FFFFFF', '#D2E1FF', '#F49B00', '#D63E17'])
     norm = BoundaryNorm([-0.5, 0.5, 1.5, 2.5, 3.5], cmap.N)
     fig, ax = plt.subplots(figsize=figsize)
     sns.heatmap(codes, ax=ax, cmap=cmap, norm=norm,

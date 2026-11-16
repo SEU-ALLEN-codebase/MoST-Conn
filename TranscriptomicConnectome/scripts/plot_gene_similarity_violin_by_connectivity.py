@@ -81,8 +81,8 @@ def plot_results(summary, distributions, output_path):
     values = summary["mean_gene_similarity"].to_numpy()
     x = np.arange(len(values))
     fig, ax = plt.subplots(figsize=(32, 21))
-    colors = ["#FFFFFF", "#B5D8C6", "#DDE4FF", "#F49B00", "#E8754D"]
-    edge_colors = ["#8A9199", "#629B80", "#DDE4FF", "#F49B00", "#E8754D"]
+    colors = ["#FFFFFF", "#B5D8C6", "#D2E1FF", "#E8AF4D", "#DF9177"]
+    edge_colors = ["#8A9199", "#629B80", "#D2E1FF", "#E8AF4D", "#DF9177"]
     box_colors = ["#B3B3B3", *colors[1:]]
     # Match translucent violin fills over white without double blending the boxes.
     from matplotlib.colors import to_rgb

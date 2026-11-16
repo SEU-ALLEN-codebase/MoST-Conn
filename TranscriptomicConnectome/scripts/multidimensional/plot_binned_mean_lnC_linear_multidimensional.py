@@ -1,11 +1,12 @@
 """四个维度分箱内非零连接的 mean(ln(C)) 与按每箱正连接脑区对数加权的线性拟合。
 
+误差棒为逐一删除脑区 jackknife 的 +/- 1 SE；另输出 PDF。
 直接运行。依赖 numpy、pandas、matplotlib。
 排除对角线，保留两个方向。先对每个 C>0 取自然对数，再计算箱内平均。
 基因、空间、ontology 在[0,1]分10箱，形态学先按 (x+1)/2 归一化到[0,1]再分10箱。
 区间左闭右开，最后一箱包含右端点。空箱记为NaN且不参与拟合。
 空箱不绘制散点，CSV保留完整统计。
-散点面积按 C>0 脑区对数的 log(n) 统一缩放；四维度在同一坐标轴中绘制折线散点及虚线加权拟合。
+散点面积按 C>0 脑区对数的 log(n) 统一缩放；四维度在同一坐标轴中绘制散点、纵向误差棒及虚线加权拟合。
 """
 from pathlib import Path
 import numpy as np
@@ -13,7 +14,9 @@ import pandas as pd
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-from matplotlib.ticker import MaxNLocator
+from matplotlib.lines import Line2D
+from matplotlib.colors import to_rgb, to_hex
+from matplotlib.ticker import PercentFormatter
 
 
 def read_matrix(path, n):
@@ -71,73 +74,108 @@ def fit_bins(table):
     return result
 
 
-def draw_plot(panels, destination):
-    # 保留原始分箱坐标、weighted 拟合及全局 log(n) 散点面积编码。
-    palette = {
-        'gene': ('Transcriptomic', '#C99A16', '#EBCB66'),
-        'spatial': ('Spatial', '#549D80', '#A4D3BD'),
-        'ontology': ('Ontological', '#8881C5', '#C2BDEB'),
-        'morphology': ('Morphological', '#609CD0', '#B0D1EF'),
-    }
-    counts = np.concatenate([
-        table.loc[table.n_nonzero_pairs > 0, 'n_nonzero_pairs'].to_numpy(dtype=float)
-        for _, _, table, _, _ in panels])
-    log_min, log_max = np.log(counts).min(), np.log(counts).max()
-    style = {'font.family': 'DejaVu Sans', 'font.size': 18,
-             'axes.labelsize': 21, 'axes.titlesize': 24,
-             'xtick.labelsize': 16.5, 'ytick.labelsize': 16.5,
-             'legend.fontsize': 16.5}
+PALETTE = {'gene': ('#C99A16', '#EBCB66', '#A37C12'),
+           'spatial': ('#549D80', '#A4D3BD', '#39785F'),
+           'ontology': ('#8881C5', '#C2BDEB', '#655D9E'),
+           'morphology': ('#609CD0', '#B0D1EF', '#4179A8')}
+
+
+def jackknife(connection, grouping, metric, edges):
+    n = len(grouping)
+    i, j = np.where(~np.eye(n, dtype=bool))
+    c = connection.loc[grouping.index, grouping.index].to_numpy()[i,j]
+    x = grouping.to_numpy()[i,j]
+    bins = np.minimum(np.searchsorted(edges, np.clip(x, edges[0], edges[-1]), side='right')-1, 9)
+    if metric == 'mean_lnC':
+        positive = c>0
+        i,j,c,bins = i[positive],j[positive],np.log(c[positive]),bins[positive]
+        values = c
+    else:
+        values = 100*(c!=0).astype(float)
+    deleted = []
+    for node in range(n):
+        keep = (i!=node)&(j!=node)
+        denominator = np.bincount(bins[keep], minlength=10)
+        numerator = np.bincount(bins[keep], weights=values[keep], minlength=10)
+        deleted.append(np.divide(numerator, denominator, out=np.full(10,np.nan), where=denominator>0))
+    deleted = np.array(deleted)
+    valid = np.isfinite(deleted).all(axis=0)
+    se = np.full(10,np.nan)
+    se[valid] = np.sqrt((n-1)/n*np.sum((deleted[:,valid]-deleted[:,valid].mean(axis=0))**2,axis=0))
+    return se, deleted
+
+
+def plot(panels, metric, errorbars, limits, destination):
+    strength = metric=='mean_lnC'
+    count_column = 'n_nonzero_pairs' if strength else 'n_total_pairs'
+    counts = np.concatenate([t.loc[t[count_column]>0,count_column].to_numpy(float) for _,_,t,_ in panels])
+    log_min, log_max = np.log(counts).min(),np.log(counts).max()
+    style = {'font.family':'DejaVu Sans','font.size':18,'axes.labelsize':21,'axes.titlesize':24,
+             'xtick.labelsize':16.5,'ytick.labelsize':16.5,'legend.fontsize':16.5,
+             'pdf.fonttype':42,'svg.fonttype':'none'}
     with plt.rc_context(style):
-        fig, ax = plt.subplots(figsize=(17.5, 10))
-        fit_handles = []
-        for key, label, table, fit, edges in panels:
-            name, color, fit_color = palette[key]
-            table = table.sort_values('midpoint')
-            valid = table.loc[table.mean_lnC.notna()]
-            log_n = np.log(valid.n_nonzero_pairs.to_numpy(dtype=float))
-            sizes = (35 + 165 * (log_n-log_min)/(log_max-log_min)
-                     if log_max > log_min else np.full(len(valid), 117.5))
-            # NaN 保留在折线序列中，避免跨越空箱连接。
-            ax.plot(table.midpoint, table.mean_lnC, color=color, lw=2, zorder=2)
-            ax.scatter(valid.midpoint, valid.mean_lnC, s=sizes, color=color,
-                       edgecolors='white', linewidths=.6, zorder=3)
-            from matplotlib.lines import Line2D
-            fit_handles.append(Line2D([], [], color=color, marker='o', lw=2,
-                                      markersize=7, label=name))
-            if len(valid) and np.isfinite(fit['slope']):
-                x = np.array([valid.midpoint.min(), valid.midpoint.max()])
-                ax.plot(x, fit['slope']*x+fit['intercept'], color=fit_color,
-                        lw=3.5, linestyle='--', zorder=1)
-        ax.set(xlim=(min(p[4][0] for p in panels), max(p[4][-1] for p in panels)),
-               xlabel='Similarity / spatial closeness (bin midpoint)',
-               ylabel='Mean ln(C), C > 0', title='Mean log connectivity across four dimensions')
-        ax.set_xticks(np.linspace(0, 1, 11))
-        ax.margins(y=.12)
-        ax.set_ylim(bottom=-10.5)
-        ax.set_yticks(np.arange(-10.5, ax.get_ylim()[1] + 1e-9, 1.5))
-        ax.spines[['top', 'right']].set_visible(False)
+        fig,ax = plt.subplots(figsize=(17.5,10))
+        handles = []
+        for key,label,table,fit in panels:
+            color,light,textcolor = PALETTE[key]
+            fitcolor = to_hex(.70*np.array(to_rgb(light))+.30*np.array(to_rgb(color)))
+            valid = table.loc[table[metric].notna()]
+            sizes = 35+165*(np.log(valid[count_column].to_numpy(float))-log_min)/(log_max-log_min)
+            if errorbars:
+                has_se = valid.loc[valid.jackknife_se.notna()]
+                ax.errorbar(has_se.midpoint,has_se[metric],yerr=has_se.jackknife_se,
+                            fmt='none',ecolor=color,elinewidth=1.7,capsize=4,capthick=1.5,alpha=.85,zorder=2)
+            ax.scatter(valid.midpoint,valid[metric],s=sizes,color=color,
+                       edgecolors='white',linewidths=.6,zorder=3)
+            xx = np.array([valid.midpoint.min(),valid.midpoint.max()])
+            ax.plot(xx,fit['slope']*xx+fit['intercept'],color=fitcolor,lw=4.3,ls='--',zorder=1)
+            handles.append(Line2D([],[],color=color,marker='o',linestyle='none',markersize=8,label=label))
+        ax.set(xlim=(0,1),ylim=limits,xlabel='Similarity / spatial closeness (bin midpoint)',
+               ylabel='Mean ln(C), C > 0' if strength else 'Nonzero connectivity (%)',
+               title='Mean log connectivity across four dimensions' if strength else 'Nonzero connectivity across four dimensions')
+        ax.set_xticks(np.linspace(0,1,11))
+        if strength:
+            ax.set_yticks(np.arange(np.ceil(limits[0]/1.5)*1.5,limits[1]+1e-9,1.5))
+        else:
+            ax.yaxis.set_major_formatter(PercentFormatter(100))
+        ax.spines[['top','right']].set_visible(False)
         ax.grid(False)
-        ax.set_axisbelow(True)
-        dimension_legend = ax.legend(handles=fit_handles, loc='upper left',
-                  bbox_to_anchor=(1.02, .43), borderaxespad=0, frameon=False)
-        ax.add_artist(dimension_legend)
-        ax.legend(handles=[Line2D([], [], color='#888888', lw=3.5,
-                                  linestyle='--', label='Weighted linear fit')],
-                  loc='upper left', bbox_to_anchor=(1.02, .99),
-                  borderaxespad=0, frameon=False, fontsize=15, handlelength=2.8)
-        text_colors = {'gene': '#A37C12', 'spatial': '#39785F',
-                       'ontology': '#655D9E', 'morphology': '#4179A8'}
-        for i, (key, _, _, fit, _) in enumerate(panels):
-            ax.text(1.03, .91 - i*.06,
-                    f"Weighted $R^2$ = {fit['r_squared']:.4f}",
-                    transform=ax.transAxes, va='top', fontsize=15,
-                    color=text_colors[key])
-        ax.text(1.03, .58, 'Marker area: scaled log(n)\nn = region pairs with C > 0 per bin',
-                transform=ax.transAxes, va='top', fontsize=15, linespacing=1.6)
-        fig.subplots_adjust(left=.10, right=.69, bottom=.13, top=.90)
-        fig.savefig(destination.with_name(destination.stem + '_preview.png'), dpi=120)
+        legend=ax.legend(handles=handles,loc='upper left',bbox_to_anchor=(1.02,.43),borderaxespad=0,frameon=False)
+        ax.add_artist(legend)
+        ax.legend(handles=[Line2D([],[],color='#888888',lw=4.3,ls='--',label='Weighted linear fit')],
+                  loc='upper left',bbox_to_anchor=(1.02,.99),borderaxespad=0,frameon=False,fontsize=15,handlelength=2.8)
+        for idx,(key,_,_,fit) in enumerate(panels):
+            ax.text(1.03,.91-idx*.06,f"Weighted $R^2$ = {fit['r_squared']:.4f}",transform=ax.transAxes,
+                    va='top',fontsize=15,color=PALETTE[key][2])
+        definition = 'n = region pairs with C > 0 per bin' if strength else 'n = all region pairs per bin'
+        ax.text(1.03,.58,'Marker area: scaled log(n)\n'+definition,transform=ax.transAxes,va='top',fontsize=15,linespacing=1.6)
+        if errorbars:
+            ax.text(1.03,.16,'Error bars: +/- 1 SE\nDelete-one-region jackknife',transform=ax.transAxes,
+                    va='top',fontsize=14,linespacing=1.6)
+        fig.subplots_adjust(left=.10,right=.69,bottom=.13,top=.90)
         fig.savefig(destination, dpi=600)
+        fig.savefig(destination.with_name(destination.stem + '_preview.png'), dpi=120)
+        fig.savefig(destination.with_suffix('.pdf'))
         plt.close(fig)
+
+
+def draw_plot(panels, destination):
+    metric = 'mean_lnC'
+    names = {'gene': 'Transcriptomic', 'spatial': 'Spatial',
+             'ontology': 'Ontological', 'morphology': 'Morphological'}
+    compact = [(key, names[key], table, fit) for key, _, table, fit, _ in panels]
+    extent = []
+    for _, _, table, fit in compact:
+        valid = table.loc[table[metric].notna()]
+        extent.extend(valid.errorbar_lower)
+        extent.extend(valid.errorbar_upper)
+        extent.extend(fit['slope'] * np.array([valid.midpoint.min(), valid.midpoint.max()]) + fit['intercept'])
+    lower = -10.5 if metric == 'mean_lnC' else 40.
+    pad = (max(extent) - min(extent)) * .07
+    limits = (min(lower, min(extent)-pad), max(extent)+pad)
+    if min(t.errorbar_lower.min() for _, _, t, _ in compact) >= lower:
+        limits = (lower, limits[1])
+    plot(compact, metric, True, limits, destination)
 
 
 def main():
@@ -164,6 +202,10 @@ def main():
         if key == 'morphology':
             grouping = (grouping + 1.0) / 2.0
         table = summarize(connection, grouping, edges)
+        se, _ = jackknife(connection, grouping, 'mean_lnC', edges)
+        table['jackknife_se'] = se
+        table['errorbar_lower'] = table['mean_lnC'] - se
+        table['errorbar_upper'] = table['mean_lnC'] + se
         fit = fit_bins(table)
         table.to_csv(output / f'{key}_mean_lnC_bins.csv', index=False, encoding='utf-8-sig')
         panels.append((key, label, table, fit, edges))
