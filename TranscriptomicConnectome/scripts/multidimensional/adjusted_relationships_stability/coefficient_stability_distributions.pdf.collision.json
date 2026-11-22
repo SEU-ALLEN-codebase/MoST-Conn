@@ -1,0 +1,120 @@
+{
+  "pdf": "figure_update_20261122\\results\\coefficient_stability_distributions.pdf",
+  "auditable": true,
+  "verdict": "REVIEW REQUIRED",
+  "page_count": 1,
+  "visible_text_box_count": 38,
+  "text_trace_count": 49,
+  "stroke_path_count": 63,
+  "filled_region_count": 52,
+  "image_region_count": 0,
+  "summary": {
+    "fail": 0,
+    "warn": 4,
+    "contained_fill_overlays": 8,
+    "contained_image_overlays": 0
+  },
+  "thresholds": {
+    "text_inset_pt": 0.6,
+    "min_overlap_ratio": 0.05,
+    "clipping_tolerance_pt": 0.5
+  },
+  "findings": [
+    {
+      "severity": "WARN",
+      "kind": "text-fill-edge",
+      "page": 1,
+      "message": "Text partially overlaps the edge of 1 filled region(s)",
+      "text": "β = -0.020",
+      "text_bbox": [
+        618.1103515625,
+        143.91322326660156,
+        694.8233642578125,
+        158.313232421875
+      ],
+      "other_text": null,
+      "other_bbox": [
+        196.78118896484375,
+        154.13021850585938,
+        676.405029296875,
+        190.230712890625
+      ],
+      "object_count": 1,
+      "object_indexes": [
+        2
+      ]
+    },
+    {
+      "severity": "WARN",
+      "kind": "text-fill-edge",
+      "page": 1,
+      "message": "Text partially overlaps the edge of 1 filled region(s)",
+      "text": "β = 0.109",
+      "text_bbox": [
+        623.1103515625,
+        298.6295166015625,
+        694.6362915039062,
+        313.0295104980469
+      ],
+      "other_text": null,
+      "other_bbox": [
+        452.3753967285156,
+        308.84649658203125,
+        670.8203125,
+        344.94696044921875
+      ],
+      "object_count": 1,
+      "object_indexes": [
+        5
+      ]
+    },
+    {
+      "severity": "WARN",
+      "kind": "text-fill-edge",
+      "page": 1,
+      "message": "Text partially overlaps the edge of 1 filled region(s)",
+      "text": "β = 0.976",
+      "text_bbox": [
+        1319.524169921875,
+        195.4853057861328,
+        1391.0501708984375,
+        209.88531494140625
+      ],
+      "other_text": null,
+      "other_bbox": [
+        1236.07080078125,
+        205.70233154296875,
+        1372.81884765625,
+        241.80279541015625
+      ],
+      "object_count": 1,
+      "object_indexes": [
+        36
+      ]
+    },
+    {
+      "severity": "WARN",
+      "kind": "text-fill-edge",
+      "page": 1,
+      "message": "Text partially overlaps the edge of 1 filled region(s)",
+      "text": "β = 0.701",
+      "text_bbox": [
+        1320.524169921875,
+        143.91322326660156,
+        1390.9251708984375,
+        158.313232421875
+      ],
+      "other_text": null,
+      "other_bbox": [
+        1113.154296875,
+        154.13021850585938,
+        1337.86474609375,
+        190.230712890625
+      ],
+      "object_count": 1,
+      "object_indexes": [
+        35
+      ]
+    }
+  ]
+}

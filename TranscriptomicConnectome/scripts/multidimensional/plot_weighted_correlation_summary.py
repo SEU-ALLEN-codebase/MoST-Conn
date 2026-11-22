@@ -54,50 +54,50 @@ def main():
                 n_directed_connections=int(table.n_directed_connections.sum())))
     data = pd.DataFrame(records)
     data.to_csv(OUTPUT / 'weighted_correlation_summary.csv', index=False)
-    plt.rcParams.update({'font.family': 'DejaVu Sans', 'font.size': 19.5,
-                         'axes.labelsize': 25.5, 'axes.unicode_minus': False,
-                         'pdf.fonttype': 42, 'ps.fonttype': 42})
-    fig, ax = plt.subplots(figsize=(16.5, 11.5))
-    xmin=min(-.12,float(data.weighted_mean_rho.min())-.08)
+    plt.rcParams.update({'font.family': 'DejaVu Sans', 'font.size': 27,
+                         'axes.labelsize': 34, 'axes.unicode_minus': False,
+                         'pdf.fonttype': 42, 'ps.fonttype': 42, 'svg.fonttype': 'none'})
+    fig, ax = plt.subplots(figsize=(18, 13))
+    xmin=min(-.20,float(data.weighted_mean_rho.min())-.08)
     xmax=max(.40,float(data.weighted_mean_rho.max())+.08)
     ymin=min(-.18,float(data.delta_rho.min())-.10)
     ymax=max(.55,float(data.delta_rho.max())+.10)
     ax.set(xlim=(xmin,xmax),ylim=(ymin,ymax))
-    ax.axvline(0,color='#8D959D',lw=1.3,ls='--',zorder=1)
-    ax.axhline(0,color='#8D959D',lw=1.3,ls='--',zorder=1)
+    ax.axvline(0,color='#8D959D',lw=2.6,ls='--',zorder=1)
+    ax.axhline(0,color='#8D959D',lw=2.6,ls='--',zorder=1)
     # Offsets separate the nearby strong spatial/morphological estimates.
     offsets={('spatial','all'):(12,8), ('ontology','all'):(12,8),
              ('morphology','all'):(12,-14), ('spatial','nonzero'):(12,6),
-             ('ontology','nonzero'):(-12,-19), ('morphology','nonzero'):(-12,12),
-             ('spatial','strong'):(13,-19), ('ontology','strong'):(12,8),
-             ('morphology','strong'):(12,22)}
+             ('ontology','nonzero'):(-12,-19), ('morphology','nonzero'):(-12,35),
+             ('spatial','strong'):(-12,-19), ('ontology','strong'):(-12,8),
+             ('morphology','strong'):(8,22)}
     short={'spatial':'Spatial','ontology':'Ontological','morphology':'Morphological'}
     for row in data.itertuples():
         color=next(c for m,_,c in MODES if m==row.mode)
-        ax.scatter(row.weighted_mean_rho,row.delta_rho,s=360,marker=MARKERS[row.dimension],
+        ax.scatter(row.weighted_mean_rho,row.delta_rho,s=560,marker=MARKERS[row.dimension],
                    color=color,ec='white',lw=1.2,zorder=4)
         ox,oy=offsets[(row.dimension,row.mode)]
         ax.annotate(short[row.dimension],(row.weighted_mean_rho,row.delta_rho),
-                    xytext=(ox*1.5,oy*1.5),textcoords='offset points',
-                    ha='left' if ox>=0 else 'right',va='center',color=color,fontsize=18,
+                    xytext=(ox*2.1,oy*2.1),textcoords='offset points',
+                    ha='left' if ox>=0 and (row.dimension,row.mode)!=('morphology','strong') else 'right',va='center',color=color,fontsize=30,
                     arrowprops=dict(arrowstyle='-',color=color,lw=.7),zorder=5)
     ax.set_xlabel('Bin-size-weighted mean Spearman’s ρ',labelpad=14)
     ax.set_ylabel('Span in fitted Spearman’s ρ (Δρ)',labelpad=14)
     ax.spines[['top','right']].set_visible(False)
     ax.grid(False)
     for spine in ax.spines.values():
-        spine.set_linewidth(2.2)
-    ax.tick_params(width=2)
-    handles=[Line2D([],[],ls='none',marker='o',markersize=10*np.sqrt(2),color=c,label=label)
+        spine.set_linewidth(2.64)
+    ax.tick_params(width=2.4, pad=8)
+    handles=[Line2D([],[],ls='none',marker='o',markersize=18,color=c,label=label)
              for _,label,c in MODES]
     fig.legend(handles=handles,loc='upper center',bbox_to_anchor=(.53,.86),ncol=3,frameon=False)
     fig.suptitle('Summary of multidimensional modulation on\nconnectivity–transcriptome coupling',
-                 fontsize=34.5,y=.98,linespacing=1.35)
+                 fontsize=43,y=.98,linespacing=1.35)
     fig.text(.5,.025,
              'Baseline: mean of bin Spearman ρ weighted by directed pair count. Δρ = weighted slope × full dimension range.\n'
              'Ranges: spatial / ontological 0–1; morphological −1–1. Defined bins only; no extrapolated observations.\n'
              'Points are descriptive estimates; uncertainty intervals and significance tests are not shown.',
-             ha='center',va='bottom',fontsize=15,color='#56616B',linespacing=1.6)
+             ha='center',va='bottom',fontsize=20,color='#56616B',linespacing=1.6)
     fig.subplots_adjust(left=.13,right=.96,top=.77,bottom=.23)
     for extension in ['png','pdf','svg']:
         fig.savefig(OUTPUT/f'weighted_correlation_summary.{extension}',dpi=300,bbox_inches='tight')

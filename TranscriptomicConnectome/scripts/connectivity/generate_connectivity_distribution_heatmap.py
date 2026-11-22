@@ -3,7 +3,8 @@
 依赖：numpy pandas scipy matplotlib seaborn。
 排序与 generate_heatmap_2_positioned.py 的 main 流程一致：
 DEV_ORDER 发育顺序 + 相关系数矩阵各大区内部的 average-linkage 聚类。
-统计原始连接矩阵全部元素（含零、对角线、上下三角），不归一化或变换。
+分类阈值沿用原始矩阵全部元素；热图隐藏对角线，类别计数及占比排除对角线。
+保留非对角线零值和上下三角，不归一化或变换。
 """
 
 import ast
@@ -103,22 +104,27 @@ def plot_distribution(connectivity, regions, categories, output_path,
     values = connectivity.to_numpy(dtype=float)
     if (values < 0).any():
         raise ValueError("连接强度包含负值；当前四档规则仅适用于非负连接强度")
-    # 对整个原始矩阵统计，不去掉零、对角线，也不只取上三角。
+    # 分类阈值保持原算法，仍由整个原始矩阵计算。
     mean = float(np.mean(values))
     sd = float(np.std(values, ddof=0))
     ordered = connectivity.loc[regions, regions]
     codes = classify_values(ordered.to_numpy(), mean, sd)
-    counts = np.bincount(codes.ravel(), minlength=4)
+    diagonal_mask = np.eye(len(regions), dtype=bool)
+    total = int((~diagonal_mask).sum())
+    if total == 0:
+        raise ValueError("排除对角线后没有可统计的连接；至少需要两个脑区")
+    counts = np.bincount(codes[~diagonal_mask], minlength=4)
 
     labels = [''] * len(categories)
     for category, group in itertools.groupby(enumerate(categories), key=lambda item: item[1]):
         indices = [i for i, _ in group]
         labels[(indices[0] + indices[-1]) // 2] = category
 
-    cmap = ListedColormap(['#FFFFFF', '#D2E1FF', '#F49B00', '#D63E17'])
+    cmap = ListedColormap(['#FFFFFF', '#CCE1E5', '#F49B00', '#D63E17'])
+    cmap.set_bad("white")
     norm = BoundaryNorm([-0.5, 0.5, 1.5, 2.5, 3.5], cmap.N)
     fig, ax = plt.subplots(figsize=figsize)
-    sns.heatmap(codes, ax=ax, cmap=cmap, norm=norm,
+    sns.heatmap(codes, mask=diagonal_mask, ax=ax, cmap=cmap, norm=norm,
                 annot=False, square=True, linewidths=0.5, linecolor='white',
                 xticklabels=labels, yticklabels=labels,
                 cbar_kws={'shrink': 0.50, 'pad': 0.03, 'ticks': [0, 1, 2, 3]})
@@ -153,9 +159,10 @@ def plot_distribution(connectivity, regions, categories, output_path,
     ax.set_title(title, fontsize=40,
                  y=1 + 2.5 / len(regions), pad=0, va='bottom')
     colorbar = ax.collections[0].colorbar
-    interval_labels = ['Not connected', 'Marginal connection', 'Salient connection', 'Strong connection']
+    interval_labels = ['Not connected', 'Marginal', 'Salient', 'Strong']
+    colorbar.ax.set_title('Connectivity category', fontsize=30, pad=24, loc='left')
     colorbar.set_ticklabels([
-        f'{label}\n$\\mathit{{n}}$ = {count:,} ({count / values.size:.2%})'
+        f'{label}\n$\\mathit{{n}}$ = {count:,} ({count / total:.2%})'
         for label, count in zip(interval_labels, counts)
     ])
     colorbar.ax.tick_params(labelsize=30)
@@ -193,9 +200,9 @@ def plot_distribution(connectivity, regions, categories, output_path,
     if show:
         plt.show()
     plt.close(fig)
-    print(f'N = {values.size}; mean = {mean:.12g}; SD = {sd:.12g}; mean+3SD = {mean + 3 * sd:.12g}')
+    print(f'N (excluding diagonal) = {total}; mean = {mean:.12g}; SD = {sd:.12g}; mean+3SD = {mean + 3 * sd:.12g}')
     for color, count in zip(interval_labels, counts):
-        print(f'{color}: {count} ({count / values.size:.2%})')
+        print(f'{color}: {count} ({count / total:.2%})')
     print(f'Saved: {output}')
     return mean, counts
 

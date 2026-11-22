@@ -1,4 +1,4 @@
-"""深色绿色二维直方图；沿用散点图排版，横坐标 ln(C)。"""
+"""青绿色二维直方图；沿用散点图排版，横坐标 ln(C)。"""
 from pathlib import Path
 import numpy as np
 import statsmodels.api as sm
@@ -61,8 +61,9 @@ def main():
     ye = np.linspace(.2, 1, 21)
     counts, _, _ = np.histogram2d(x, y, bins=(xe, ye))
     assert counts.sum() == len(pairs)
-    # 截去原色图近白色部分，计数仍为线性映射；零计数保持白色。
-    cmap = LinearSegmentedColormap.from_list('Greens_darker', plt.cm.Greens(np.linspace(.35, 1, 256)))
+    # 以参考色 #A9D7D6 为基准，HSV 饱和度提高 15%；零计数保持白色。
+    cmap = LinearSegmentedColormap.from_list(
+        'Reference_teal', ['#E3F3F3', '#A2D7D6', '#579E9C', '#205E5C'])
     cmap.set_bad('white')
     fig, ax = plt.subplots(figsize=(18, 8), layout='constrained')
     mesh = ax.pcolormesh(xe, ye, np.ma.masked_equal(counts.T, 0), cmap=cmap,
@@ -72,9 +73,9 @@ def main():
     r_squared = 1 - np.sum((y - fit.fittedvalues)**2) / np.sum((y - y.mean())**2)
     print(f"Huber fit: intercept={fit.params[0]:.8f}, slope={fit.params[1]:.8f}, descriptive R2={r_squared:.8f}, iterations={fit.fit_history['iteration']}")
     xx = np.linspace(x.min(), x.max(), 200)
-    ax.plot(xx, fit.params[0] + fit.params[1]*xx, color='#145A32', lw=2)
+    ax.plot(xx, fit.params[0] + fit.params[1]*xx, color='#145A32', lw=5)
     pearson_r = np.corrcoef(x, y)[0, 1]
-    ax.text(.03, .97, f'$N$={len(pairs)}\nPearson r={pearson_r:.3f}',
+    ax.text(.03, .97, f'$N$={len(pairs):,}\nPearson $r$={pearson_r:.3f}',
             transform=ax.transAxes, va='top', fontsize=26, math_fontfamily='dejavusans',
             bbox=dict(facecolor='white', alpha=.9, edgecolor='none'))
     ax.set_xlabel('ln(Connectivity strength)', fontsize=34, labelpad=14)

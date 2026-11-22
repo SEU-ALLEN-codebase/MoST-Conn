@@ -23,8 +23,9 @@ LABEL_FONT_SIZE = 44
 TICK_FONT_SIZE = 35
 LEGEND_FONT_SIZE = 35
 COUNT_FONT_SIZE = 32
-TOTAL_COUNT_FONT_SIZE = 28
 STRUCTURE_FONT_SIZE = 38
+TOTAL_COUNT_FONT_SIZE = STRUCTURE_FONT_SIZE
+ANNOTATION_COUNT_FONT_SIZE = STRUCTURE_FONT_SIZE
 RATIO_FONT_SIZE = 29
 FIGURE_HEIGHT = 13
 
@@ -136,7 +137,7 @@ def save_outputs(conn, values, groups, output_dir, gene=False, png_dpi=600, over
                 if not len(data):
                     if version == 'strong':
                         continue
-                    ax.text(pos+offset, .025, r'$\mathit{n}$=0', rotation=90, fontsize=COUNT_FONT_SIZE,
+                    ax.text(pos+offset, .025, '0', rotation=90, fontsize=ANNOTATION_COUNT_FONT_SIZE,
                             ha='center', transform=ax.get_xaxis_transform(), color=color)
                     continue
                 ax.boxplot([data], positions=[pos+offset], widths=.21,
@@ -181,16 +182,16 @@ def save_outputs(conn, values, groups, output_dir, gene=False, png_dpi=600, over
             elif len(data):
                 ax.hlines(log_data[0], pos-.25, pos+.25, color='#719984', lw=2.8)
             else:
-                ax.text(pos, .03, r'$\mathit{n}$=0', ha='center', fontsize=COUNT_FONT_SIZE, transform=ax.get_xaxis_transform())
+                ax.text(pos, .03, '0', ha='center', fontsize=ANNOTATION_COUNT_FONT_SIZE, transform=ax.get_xaxis_transform())
             strong = distributions['strong'][category]
-            ax.text(pos, .975, rf'$\mathit{{n}}$={len(strong)}', color='#e65f3c',
-                    ha='center', va='bottom', fontsize=COUNT_FONT_SIZE,
+            ax.text(pos, .90, f'{len(strong)}', color='#e65f3c',
+                    ha='center', va='bottom', fontsize=ANNOTATION_COUNT_FONT_SIZE,
                     transform=ax.get_xaxis_transform(), zorder=6)
             ax.scatter(pos+rng.uniform(-.15, .15, len(strong)), np.log(strong),
                        s=144, c='#e65f3c', edgecolors='white', linewidths=.65, zorder=5,
                        label='Strongly connected pairs' if pos == 0 else None)
             n_total = len(distributions['all'][category])
-            ax.text(pos, .025, rf'$\mathit{{N}}$={n_total}', color='black',
+            ax.text(pos, .025, f'{n_total}', color='black',
                     ha='center', va='bottom', fontsize=TOTAL_COUNT_FONT_SIZE,
                     transform=ax.get_xaxis_transform(), zorder=6)
             density = 100*len(data)/n_total if n_total else np.nan
@@ -203,7 +204,7 @@ def save_outputs(conn, values, groups, output_dir, gene=False, png_dpi=600, over
         if threshold > 0:
             ax.axhline(np.log(threshold), color='#ad4d36', ls='--', lw=2.4,
                        label=f'ln(raw mean + 3 SD) = {np.log(threshold):.3f}')
-        ax.margins(y=.12)  # Reserve space below the violins for total-pair counts.
+        ax.margins(y=.22)  # Reserve clear bands for enlarged n/N annotations.
         ax.set_ylabel('ln(connectivity strength)', fontsize=LABEL_FONT_SIZE)
         ax.yaxis.set_label_coords(-.045, .65)
         ax.set_title('Intra-structure connectivity', fontsize=TITLE_FONT_SIZE, pad=132)
@@ -213,6 +214,7 @@ def save_outputs(conn, values, groups, output_dir, gene=False, png_dpi=600, over
         for line in legend.get_lines():
             line.set_linewidth(4.8)
         style_axes(ax)
+        ax.set_xlim(POSITIONS[0]-.8, POSITIONS[-1]+.8)
         ax.tick_params(axis='x', bottom=False, labelbottom=False)
         density_ax.set_ylim(0, 1)
         density_ax.set_yticks([])
@@ -270,3 +272,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+

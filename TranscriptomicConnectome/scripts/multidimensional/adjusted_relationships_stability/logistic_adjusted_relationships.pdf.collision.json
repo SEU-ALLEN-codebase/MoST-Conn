@@ -1,0 +1,48 @@
+{
+  "pdf": "C:\\Users\\20463\\Documents\\ChatGPT\\TranscriptomicConnectome\\figure_update_20261122\\results\\logistic_adjusted_relationships.pdf",
+  "auditable": true,
+  "verdict": "REVIEW REQUIRED",
+  "page_count": 1,
+  "visible_text_box_count": 83,
+  "text_trace_count": 87,
+  "stroke_path_count": 72,
+  "filled_region_count": 261,
+  "image_region_count": 0,
+  "summary": {
+    "fail": 0,
+    "warn": 1,
+    "contained_fill_overlays": 9,
+    "contained_image_overlays": 0
+  },
+  "thresholds": {
+    "text_inset_pt": 0.6,
+    "min_overlap_ratio": 0.05,
+    "clipping_tolerance_pt": 0.5
+  },
+  "findings": [
+    {
+      "severity": "WARN",
+      "kind": "text-fill-edge",
+      "page": 1,
+      "message": "Text partially overlaps the edge of 1 filled region(s)",
+      "text": "p = 0.042",
+      "text_bbox": [
+        1330.50634765625,
+        918.5568237304688,
+        1513.050048828125,
+        955.2767944335938
+      ],
+      "other_text": null,
+      "other_bbox": [
+        967.5797729492188,
+        804.51123046875,
+        1534.5001220703125,
+        920.529541015625
+      ],
+      "object_count": 1,
+      "object_indexes": [
+        212
+      ]
+    }
+  ]
+}

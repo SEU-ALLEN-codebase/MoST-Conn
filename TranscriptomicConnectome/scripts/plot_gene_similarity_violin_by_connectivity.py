@@ -3,7 +3,7 @@
 依赖：numpy、pandas、matplotlib。直接运行，无命令行参数。
 输入为首行、首列含脑区标签的方阵；按标签对齐，禁止静默丢弃脑区。
 mean 和 SD 始终基于原始连接矩阵全部元素（含零、对角线、上下三角）。
-分组默认排除对角线，保留 i→j 与 j→i；五组允许重叠，并非互斥区间。
+分组默认排除对角线，保留 i→j 与 j→i；Connected 包含后三组；Marginal、Salient、Strong 互斥。
 基因相似性直接取输入矩阵数值的算术平均，不做变换或连接强度加权。
 """
 
@@ -57,7 +57,7 @@ def summarize(connectivity, similarity, include_diagonal=False, ddof=0):
         np.fill_diagonal(eligible, False)
     conditions = [("Not connected", c == 0), ("Connected", c != 0),
                   ("Marginal connection", (c != 0) & (c <= mean)),
-                  ("Salient connection", c > mean), ("Strong connection", c > threshold)]
+                  ("Salient connection", (c > mean) & (c <= threshold)), ("Strong connection", c > threshold)]
     records = []
     distributions = []
     for name, condition in conditions:
@@ -81,9 +81,9 @@ def plot_results(summary, distributions, output_path):
     values = summary["mean_gene_similarity"].to_numpy()
     x = np.arange(len(values))
     fig, ax = plt.subplots(figsize=(32, 21))
-    colors = ["#FFFFFF", "#B5D8C6", "#D2E1FF", "#E8AF4D", "#DF9177"]
-    edge_colors = ["#8A9199", "#629B80", "#D2E1FF", "#E8AF4D", "#DF9177"]
-    box_colors = ["#B3B3B3", *colors[1:]]
+    colors = ["#FFFFFF", "#A9D7D6", "#CCE1E5", "#EAB75F", "#DF9754"]
+    edge_colors = ["#8A9199", *colors[1:]]
+    box_colors = ["#FFFFFF", *colors[1:]]
     # Match translucent violin fills over white without double blending the boxes.
     from matplotlib.colors import to_rgb
     for index in (3, 4):
@@ -113,14 +113,14 @@ def plot_results(summary, distributions, output_path):
                        capprops={"color": "#505050", "linewidth": 6},
                        zorder=3)
             ax.scatter(i, value, c="black", s=1000, edgecolors="black", linewidths=2, zorder=4)
-            ax.annotate(f"Mean={value:.4f}", (i, samples.max()),
+            ax.annotate(f"Mean={value:.3f}", (i, samples.max()),
                         xytext=(0, 14), textcoords="offset points",
                         ha="center", va="bottom", fontsize=43)
         else:
             ax.text(i, 0.2, "N/A", ha="center", va="bottom", fontsize=43)
     tick_labels = []
     for row in summary.itertuples():
-        group_label = row.group.replace(' connection', '\nconnection')
+        group_label = 'All connected' if row.group == 'Connected' else row.group.replace(' connection', '')
         tick_labels.append(f"{group_label}\n($\\mathit{{n}}$={row.n_pairs:,})")
     ax.set_xticks(x, tick_labels, fontsize=46)
     ax.set_ylabel("Transcriptomic similarity", fontsize=55, labelpad=22)

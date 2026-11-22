@@ -87,7 +87,20 @@ def dyadic_cov(x, y, b, i, j, n_nodes):
     return bread@(node.T@node-dyad.T@dyad)@bread
 
 
+def enlarge_relationship_style(fig):
+    """Scale every text artist by 1.8 and visible axis spines by 2."""
+    from matplotlib.text import Text
+    fig.canvas.draw()
+    for text in fig.findobj(match=Text):
+        text.set_fontsize(text.get_fontsize() * 1.8)
+    for ax in fig.axes:
+        for spine in ax.spines.values():
+            spine.set_linewidth(spine.get_linewidth() * 2)
+
+
 def save(fig, stem):
+    if stem in ('logistic_adjusted_relationships', 'ols_adjusted_relationships'):
+        enlarge_relationship_style(fig)
     for ext in ['png', 'pdf', 'svg']:
         fig.savefig(OUT/f'{stem}.{ext}', dpi=600, facecolor='white')
     fig.savefig(OUT/f'{stem}_preview.png', dpi=120, facecolor='white')
@@ -99,15 +112,22 @@ def clean(ax):
     ax.grid(False)
 
 
+def annotate_p_value(ax, coefficient, dyadic_se):
+    p_value = float(2 * norm.sf(abs(coefficient / dyadic_se)))
+    p_text = f'{p_value:.2e}' if p_value < .001 else f'{p_value:.3f}'
+    ax.text(.96, .06, f'p = {p_text}', transform=ax.transAxes,
+            ha='right', va='bottom', color='black', fontsize=20.4)
+
+
 def adjusted_logistic(d):
     x, b = d['x'], d['beta_l']
     cov = dyadic_cov(x, d['positive'].astype(float), b, d['i'], d['j'], len(d['labels']))
     old = pd.read_csv(HERE/'logistic_results/coefficients.csv').set_index('term')
     np.testing.assert_allclose(np.sqrt(np.diag(cov)), old.loc[['intercept']+KEYS, 'dyadic_se'], atol=1e-8)
-    fig = plt.figure(figsize=(19, 13))
-    outer = fig.add_gridspec(2, 2, left=.085, right=.97, bottom=.12, top=.87, hspace=.50, wspace=.24)
+    fig = plt.figure(figsize=(22, 18))
+    outer = fig.add_gridspec(2, 2, left=.11, right=.97, bottom=.20, top=.80, hspace=.65, wspace=.34)
     fig.suptitle('Logistic: adjusted probability relationships', fontsize=32.4, y=.97)
-    fig.text(.085, .92, 'Average over the observed values of the other three dimensions; 95% pointwise dyadic bands.', fontsize=18.0)
+    fig.text(.085, .91, 'Average over the observed values of the other three dimensions;\n95% pointwise dyadic bands.', fontsize=18.0, va='top', linespacing=1.5)
     rows = []
     for k, (name, color) in enumerate(zip(NAMES, COLORS)):
         sub = outer[k//2, k%2].subgridspec(2, 1, height_ratios=[4, 1], hspace=.08)
@@ -131,8 +151,9 @@ def adjusted_logistic(d):
             rows.append(dict(dimension=KEYS[k],display_x=v,probability=m,ci95_low=lo,ci95_high=hi))
         ax.fill_between(grid, lower, upper, color=color, alpha=.20)
         ax.plot(grid, means, color=color, lw=3)
-        ax.set(title=name, xlim=(0,1), ylim=(.33,.68), ylabel='Adjusted P(C > 0)')
-        ax.text(.04,.94,f'$\\beta$ = {b[k+1]:.3f}',transform=ax.transAxes,va='top',color=color,fontsize=20.4)
+        ax.set(title=name, xlim=(0,1), ylim=(.33,.76), ylabel='Adjusted\nP(C > 0)')
+        ax.text(.04,.94,f'$\\beta$ = {b[k+1]:.3f}',transform=ax.transAxes,va='top',color='black',fontsize=20.4)
+        annotate_p_value(ax, b[k+1], float(old.loc[KEYS[k], 'dyadic_se']))
         ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
         ax.tick_params(axis='x', bottom=False, labelbottom=False)
         edges = np.linspace(0,1,26)
@@ -144,22 +165,23 @@ def adjusted_logistic(d):
         assert positive_counts.sum() == d['positive'].sum()
         pd.DataFrame(dict(lower=edges[:-1], upper=edges[1:], all_pairs=all_counts, positive_pairs=positive_counts)).to_csv(OUT/f'logistic_{KEYS[k]}_histogram_counts.csv',index=False)
         hist.set(xlim=(0,1), xlabel='Similarity / closeness (0–1)', ylabel='Pairs')
-        hist.tick_params(labelsize=13.2)
+        hist.tick_params(labelsize=13.2, pad=12)
         hist.yaxis.get_offset_text().set_fontsize(11)
         clean(ax); clean(hist)
-    fig.text(.085,.035,'Histograms: light = all off-diagonal pairs; dark = C > 0 pairs. Curves = adjusted model predictions.\n'
-             'Morphological x = (raw correlation + 1)/2. Correlated predictors can limit support for some adjusted combinations.',fontsize=14.4,linespacing=1.6)
+    fig.text(.085,.035,'Histograms: light = all off-diagonal pairs; dark = C > 0 pairs.\nCurves = adjusted model predictions.\n'
+             'Morphological x = (raw correlation + 1)/2.\nCorrelated predictors can limit support for some adjusted combinations.',fontsize=14.4,linespacing=1.6)
     pd.DataFrame(rows).to_csv(OUT/'logistic_adjusted_probability.csv',index=False)
     save(fig,'logistic_adjusted_relationships')
 
 
 def partial_ols(d):
+    coefficients = pd.read_csv(HERE/'ols_results/coefficients.csv').set_index('term')
     x = d['x'][d['positive']]
     y = np.log(d['w'][d['positive']])
-    fig, axes = plt.subplots(2,2,figsize=(19,13),sharey=True)
-    fig.subplots_adjust(left=.085,right=.97,bottom=.17,top=.85,hspace=.40,wspace=.20)
+    fig, axes = plt.subplots(2,2,figsize=(22,18),sharey=True)
+    fig.subplots_adjust(left=.11,right=.97,bottom=.23,top=.80,hspace=.55,wspace=.25)
     fig.suptitle('OLS: partial regression relationships',fontsize=32.4,y=.97)
-    fig.text(.085,.91,'Both axes remove the linear effects of the other three dimensions; the line slope equals the full-model coefficient.',fontsize=16.8)
+    fig.text(.085,.91,'Both axes remove the linear effects of the other three dimensions;\nthe line slope equals the full-model coefficient.',fontsize=16.8, va='top', linespacing=1.5)
     exports = []
     display_audit = []
     display_limits = []
@@ -183,7 +205,11 @@ def partial_ols(d):
         t = pd.DataFrame(dict(rx=rx,ry=ry,bin=bins)).groupby('bin',observed=True).agg(rx=('rx','mean'),ry=('ry','mean'),n=('rx','size'))
         # Bin means remain in CSV but are not displayed.
         ax.set(title=name,xlabel=r'$X_j^z - \widehat{X_j^z}_{(-j)}$',ylabel=r'$\ln C - \widehat{\ln C}_{(-j)}$' if k%2==0 else '')
-        ax.text(.04,.94,f'$\\beta$ = {beta:.3f}',transform=ax.transAxes,va='top',color=color,fontsize=20.4)
+        ax.text(.04,.94,f'$\\beta$ = {beta:.3f}',transform=ax.transAxes,va='top',color='black',fontsize=20.4)
+        if k == 1:
+            left, right = ax.get_xlim()
+            ax.set_xlim(left, right + .16*(right-left))
+        annotate_p_value(ax, beta, float(coefficients.loc[KEYS[k], 'dyadic_se']))
         clean(ax)
         exports.append(pd.DataFrame(dict(dimension=KEYS[k],source=d['labels'][d['i'][d['positive']]],target=d['labels'][d['j'][d['positive']]],predictor_residual=rx,response_residual=ry)))
         t.to_csv(OUT/f'ols_{KEYS[k]}_partial_bin_means.csv',index=False)
@@ -191,8 +217,8 @@ def partial_ols(d):
     padding = .035*(shared_upper-shared_lower)
     axes.flat[0].set_ylim(shared_lower-padding, shared_upper+padding)
     pd.DataFrame(display_audit).to_csv(OUT/'ols_display_filter.csv',index=False)
-    fig.text(.085,.04,'Display: central 99% of response residuals in each panel; all pairs retained for fitting and CSV export.\n'
-             'Axes: observed value minus prediction from the other three dimensions (including an intercept).',fontsize=15.6,linespacing=1.6)
+    fig.text(.085,.04,'Display: central 99% of response residuals in each panel;\nall pairs retained for fitting and CSV export.\n'
+             'Axes: observed value minus prediction from the other three dimensions\n(including an intercept).',fontsize=15.6,linespacing=1.6)
     pd.concat(exports,ignore_index=True).to_csv(OUT/'ols_partial_regression_points.csv',index=False)
     save(fig,'ols_adjusted_relationships')
 

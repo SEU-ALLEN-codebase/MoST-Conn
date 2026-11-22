@@ -109,8 +109,11 @@ def smooth_series(ax,t,color,label,output,key):
     valid=np.isfinite(t.spearman_rho)
     v=t.loc[valid]
     ax.scatter(v.midpoint,v.spearman_rho,s=bubble(v.n_directed_connections),color=color,edgecolor='white',lw=.6,zorder=4)
-    # Fit each contiguous run separately; do not bridge undefined bins.
+    # Ontology: smooth across empty bins using only observed, valid bins.
+    # Other dimensions retain separate contiguous runs.
     runs=np.split(np.flatnonzero(valid),np.flatnonzero(np.diff(np.flatnonzero(valid))>1)+1)
+    if key == 'ontology':
+        runs = [np.flatnonzero(valid)]
     exported=[]
     for run in runs:
         if len(run)==1:
@@ -148,28 +151,32 @@ def pair_data(frames):
 
 def draw_overlay(results,raw,threshold,output):
     from scipy.stats import gaussian_kde
-    fig=plt.figure(figsize=(19,7.2))
-    grid=fig.add_gridspec(2,3,height_ratios=[1,4],hspace=.04,wspace=.24)
+    fig=plt.figure(figsize=(24,10))
+    grid=fig.add_gridspec(2,3,height_ratios=[1,4],hspace=.20,wspace=.25)
     density_rows=[]
     for col,(key,label,edges,tables) in enumerate(results):
         ax=fig.add_subplot(grid[1,col]); ridge=fig.add_subplot(grid[0,col],sharex=ax)
         for mode,color in zip(('all','nonzero'),COLORS):
             smooth_series(ax,tables[mode],color,NAMES[mode],output,key)
-        ax.axhline(0,color='#939BA3',ls=':',lw=1.3)
+        ax.axhline(0,color='#939BA3',ls=':',lw=2.6)
         ax.set(xlim=(edges[0],edges[-1]),xlabel=label,ylabel='Spearman $\\rho$' if col==0 else '')
         ax.margins(y=.10)
         ax.autoscale_view(scalex=False,scaley=True)
         ymin,ymax=ax.get_ylim()
-        ax.set_ylim(ymin-.10*(ymax-ymin),ymax)  # Reserve room for the larger counts.
+        ax.set_ylim(ymin-.35*(ymax-ymin),ymax)  # Reserve room for the larger counts.
         ax.spines[['top','right']].set_visible(False)
         ax.grid(False)
-        if key in ('spatial','morphology'):
+        ax.spines[['left','bottom']].set_linewidth(1.6)
+        ax.tick_params(labelsize=23, width=1.6, pad=8)
+        ax.xaxis.label.set_size(26)
+        ax.yaxis.label.set_size(26)
+        if key in ('spatial','ontology','morphology'):
             bottom,top=ax.get_ylim()
-            ax.set_ylim(bottom,top+.18*(top-bottom))
-        ax.text(.025,.965,'Weighted correlation coefficient',transform=ax.transAxes,va='top',fontsize=11)
-        for mode,color,x in [('all',COLORS[0],.025),('nonzero',COLORS[1],.32)]:
+            ax.set_ylim(bottom,top+.35*(top-bottom))
+        ax.text(.025,.965,'Weighted correlation coefficient',transform=ax.transAxes,va='top',fontsize=21)
+        for mode,color,x in [('all',COLORS[0],.025),('nonzero',COLORS[1],.48)]:
             coefficient=fit_bins(tables[mode])['weighted_correlation']
-            ax.text(x,.89,f'{NAMES[mode]}: {coefficient:.3f}',transform=ax.transAxes,va='top',fontsize=12,color=color)
+            ax.text(x,.855,f'{NAMES[mode]}: {coefficient:.3f}',transform=ax.transAxes,va='top',fontsize=21,color=color)
         d=raw[key]; values=d.loc[d.connection>threshold,key].to_numpy()
         if len(values)>1 and np.std(values)>0:
             xx=np.linspace(edges[0],edges[-1],500)
@@ -180,26 +187,38 @@ def draw_overlay(results,raw,threshold,output):
             ridge.plot(xx,yy,color=COLORS[2],lw=1.8)
             ridge.plot(values,np.zeros(len(values)),'|',color=COLORS[2],alpha=.5,ms=5)
             density_rows.append(dict(dimension=key,n=len(values),minimum=values.min(),maximum=values.max(),fraction_above_055=np.mean(values>.55)))
-        ridge.set_title(label,fontsize=17,pad=38)
-        ridge.text(.02,1.03,f'Strongly connected: n = {len(values):,}',transform=ridge.transAxes,ha='left',fontsize=12,color='#954711')
+        ridge.set_title(label,fontsize=26,pad=52)
+        ridge.text(.02,1.03,f'Strongly connected: n = {len(values):,}',transform=ridge.transAxes,ha='left',fontsize=21,color='#954711')
         ridge.set_axis_off()
-        ax.text(.97,.045,f'All: {len(d):,}\nConnected: {(d.connection!=0).sum():,}',transform=ax.transAxes,ha='right',va='bottom',fontsize=14,linespacing=1.35)
+        ax.text(.97,.045,f'All: {len(d):,}\nConnected: {(d.connection!=0).sum():,}',transform=ax.transAxes,ha='right',va='bottom',fontsize=21,linespacing=1.45)
     handles=[Line2D([],[],color=c,lw=3,label=NAMES[m]) for m,c in zip(('all','nonzero','strong'),COLORS)]
     handles += [Line2D([],[],color='#555555',lw=2,ls='--',label='Linear fit weighted by n')]
-    fig.legend(handles=handles,loc='upper center',bbox_to_anchor=(.5,.995),ncol=4,frameon=False,fontsize=13)
+    fig.legend(handles=handles,loc='upper center',bbox_to_anchor=(.5,.995),ncol=4,frameon=False,fontsize=21)
     bubble_handles=[Line2D([],[],ls='none',marker='o',markersize=np.sqrt(bubble(n)),color='#777777',markeredgecolor='white',label=f'n = {n:,}') for n in [10,100,1000,10000]]
-    fig.legend(handles=bubble_handles,loc='upper center',bbox_to_anchor=(.5,.94),ncol=4,frameon=False,fontsize=11,title='Bin size (directed brain-region pairs)',title_fontsize=11)
-    fig.subplots_adjust(top=.73,bottom=.22,left=.06,right=.985)
-    fig.text(.5,.05,'Solid: LOWESS weighted by bin n (two-bin segments: linear); dashed: original n-weighted linear fit; shading: smoothed pointwise 95% pair-bootstrap CI envelope.\nTop: strongly connected KDE and observed values. Shading is descriptive, not a confidence band for the LOWESS fit.',ha='center',fontsize=10,linespacing=1.7)
+    fig.legend(handles=bubble_handles,loc='upper center',bbox_to_anchor=(.5,.94),ncol=4,frameon=False,fontsize=19,title='Bin size (directed brain-region pairs)',title_fontsize=21)
+    fig.subplots_adjust(top=.73,bottom=.23,left=.06,right=.985)
+    fig.text(.5,.025,'Solid: LOWESS weighted by bin n (two-bin segments: linear); dashed: original n-weighted linear fit; shading: smoothed pointwise 95% pair-bootstrap CI envelope.\nTop: strongly connected KDE and observed values. Ontology LOWESS bridges empty bins; no observations are imputed.\nShading is descriptive, not a confidence band for the LOWESS fit.',ha='center',fontsize=15,linespacing=1.7)
     save_figure(fig,output,'spearman_overlay_ridges_1x3')
     pd.DataFrame(density_rows).to_csv(output/'strong_density_summary.csv',index=False)
 
 
 def save_figure(fig,output,name):
+    plt.rcParams.update({'pdf.fonttype':42,'svg.fonttype':'none'})
     fig.savefig(output/f'{name}.png',dpi=300,bbox_inches='tight')
     fig.savefig(output/f'{name}.pdf',bbox_inches='tight')
     fig.savefig(output/f'{name}_preview.png',dpi=110,bbox_inches='tight')
     plt.close(fig)
+
+
+def add_landscape_colorbar(fig, limit=1, extend='neither'):
+    """Shared colorbar styling with a configurable range."""
+    scale = plt.cm.ScalarMappable(norm=matplotlib.colors.Normalize(-limit, limit), cmap='RdBu_r')
+    cb = fig.colorbar(scale, cax=fig.add_axes([.88,.29,.025,.43]), extend=extend)
+    cb.set_label('Local Spearman ρ', fontsize=52, labelpad=28)
+    cb.set_ticks(np.linspace(-limit,limit,5))
+    cb.ax.tick_params(labelsize=56, width=2, pad=18)
+    cb.outline.set_linewidth(2.2)
+    return cb
 
 
 def draw_landscape(frames,output,xkey,ykey):
@@ -212,7 +231,7 @@ def draw_landscape(frames,output,xkey,ykey):
     ylabel,ymin,ymax,hy=dimensions[ykey]
     gx=np.linspace(xmin,xmax,85); gy=np.linspace(ymin,ymax,85)
     suffix=f'{ykey}_vs_{xkey}'
-    fig,axes=plt.subplots(2,1,figsize=(12,19),sharex=True,sharey=True)
+    fig,axes=plt.subplots(2,1,figsize=(16,24),sharex=True,sharey=True)
     records=[]
     for ax,mode in zip(axes,('all','nonzero')):
         d=data if mode=='all' else data.loc[data.connection!=0]
@@ -230,29 +249,28 @@ def draw_landscape(frames,output,xkey,ykey):
         finite=surface[np.isfinite(surface)]
         if len(finite) and finite.min()<0<finite.max():
             contours=ax.contour(gx,gy,masked,levels=[0],colors='white',linewidths=2.5,corner_mask=False)
-            ax.clabel(contours,fmt={0:'ρ = 0'},fontsize=10)
+            # The white zero contour is identified in the figure caption.
         ax.set(title=f'{NAMES[mode]} | {len(d):,} directed pairs',xlabel=xlabel,xlim=(xmin,xmax),ylim=(ymin,ymax),facecolor='#EEEEEE')
         ax.spines[['top','right']].set_visible(False)
         ax.set_box_aspect(1)
         ax.set_xticks(np.linspace(xmin,xmax,5))
         ax.set_yticks(np.linspace(ymin,ymax,5))
-        ax.tick_params(pad=8)
-        ax.set_title(ax.get_title(),pad=24)
-        ax.tick_params(axis='both',labelsize=19,width=2)
+        ax.tick_params(pad=14)
+        ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda value, pos: '1.0' if np.isclose(value, 1) else f'{value:g}'))
+        ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda value, pos: '1.0' if np.isclose(value, 1) else f'{value:g}'))
+        ax.set_title(ax.get_title(),pad=30)
+        ax.tick_params(axis='both',labelsize=40,width=2)
         for spine in ax.spines.values():
             spine.set_linewidth(2.2)
     for ax in axes:
-        ax.set_ylabel(ylabel,fontsize=30,labelpad=16)
-        ax.set_xlabel(xlabel,fontsize=30,labelpad=16)
-        ax.title.set_fontsize(27)
+        ax.set_ylabel(ylabel,fontsize=42,labelpad=28)
+        ax.set_xlabel(xlabel,fontsize=42,labelpad=28)
+        ax.title.set_fontsize(40)
         ax.tick_params(labelbottom=True)
     fig.subplots_adjust(left=.14,right=.83,bottom=.14,top=.91,hspace=.55)
-    cb=fig.colorbar(im,cax=fig.add_axes([.88,.24,.025,.50])); cb.set_label('Local Spearman ρ',fontsize=23)
-    cb.set_ticks(np.linspace(-1,1,5))
-    cb.ax.tick_params(labelsize=19,width=2)
-    cb.outline.set_linewidth(2.2)
-    fig.suptitle('2D connectivity–transcriptome coupling',fontsize=27,y=.98)
-    fig.text(.48,.04,f'{len(frames["gene"])} matched regions; off-diagonal directed pairs. Local ellipse half-widths: {hx:.2f} {xkey} / {hy:.2f} {ykey}.\nAt least 30 unordered pairs per window; gray = insufficient support or undefined correlation. White = descriptive zero contour.',ha='center',fontsize=12,linespacing=1.8)
+    add_landscape_colorbar(fig)
+    fig.suptitle('2D connectivity–transcriptome coupling',fontsize=40,y=.98)
+    fig.text(.48,.005,f'{len(frames["gene"])} matched regions; off-diagonal directed pairs. Local ellipse half-widths: {hx:.2f} {xkey} / {hy:.2f} {ykey}.\nAt least 30 unordered pairs per window; gray = insufficient support or undefined correlation. White = descriptive zero contour.',ha='center',fontsize=19,linespacing=1.8)
     save_figure(fig,output,f'spearman_2d_{suffix}')
     pd.DataFrame(records).to_csv(output/f'local_spearman_{suffix}.csv',index=False)
 
@@ -265,7 +283,7 @@ def draw_3d_landscape(frames,output):
     widths=np.array([.10,.10,.20])
     grid=np.array(np.meshgrid(np.linspace(0,1,21),np.linspace(0,1,21),np.linspace(-1,1,21),indexing='ij')).reshape(3,-1).T
     records=[]
-    fig=plt.figure(figsize=(12,19))
+    fig=plt.figure(figsize=(16,24))
     for panel,mode in enumerate(('all','nonzero'),1):
         d=data if mode=='all' else data.loc[data.connection!=0]
         tree=cKDTree(d[keys].to_numpy()/widths)
@@ -275,22 +293,36 @@ def draw_3d_landscape(frames,output):
             records.append(dict(mode=mode,**dict(zip(keys,point)),rho=value,n_pairs=count,n_directed=len(g)))
         table=pd.DataFrame(records); v=table.loc[(table['mode']==mode)&table.rho.notna()]
         ax=fig.add_subplot(2,1,panel,projection='3d')
-        im=ax.scatter(v.spatial,v.ontology,v.morphology,c=v.rho,cmap='RdBu_r',vmin=-.6,vmax=.6,s=24,alpha=1,depthshade=False)
+        im=ax.scatter(v.spatial,v.ontology,v.morphology,c=v.rho,cmap='RdBu_r',vmin=-.6,vmax=.6,s=34,alpha=1,depthshade=False)
         ax.set(xlim=(0,1),ylim=(0,1),zlim=(-1,1),title=f'{NAMES[mode]} | {len(d):,} directed pairs')
-        ax.set_xlabel('Spatial closeness',labelpad=20,fontsize=21)
-        ax.set_ylabel('Ontological similarity',labelpad=20,fontsize=21)
-        ax.set_zlabel('Morphological similarity',labelpad=20,fontsize=21)
-        ax.title.set_fontsize(25)
-        ax.tick_params(labelsize=10); ax.view_init(elev=22,azim=-65)
+        ax.set_xlabel('Spatial closeness', labelpad=42, fontsize=28)
+        ax.set_ylabel('Ontological similarity', labelpad=46, fontsize=28)
+        ax.set_zlabel('Morphological similarity',labelpad=52,fontsize=28)
+        ax.title.set_fontsize(40)
+        ax.tick_params(labelsize=30, pad=18);
+        ax.set_xticks([0,.25,.5,.75,1])
+        ax.set_yticks([0,.25,.5,.75,1])
+        ax.set_zticks([-1,-.5,0,.5,1])
+        # Intermediate ticks use 80% of the 30 pt main-tick size.
+        for axis, smaller in ((ax.xaxis, (.25,.75)),
+                              (ax.yaxis, (.25,.75)),
+                              (ax.zaxis, (-.5,.5))):
+            for value, tick in zip(axis.get_majorticklocs(), axis.get_major_ticks()):
+                size = 24 if any(np.isclose(value, v) for v in smaller) else 30
+                tick.label1.set_fontsize(size)
+                tick.label2.set_fontsize(size)
+        ax.view_init(elev=22,azim=-65)
         ax.grid(True)
         for axis in (ax.xaxis,ax.yaxis,ax.zaxis):
+            axis.set_major_formatter(matplotlib.ticker.FormatStrFormatter('%g'))
             axis.pane.fill=False
+            axis._axinfo['grid'].update(color='#808080', linewidth=1.0)
             axis.line.set_linewidth(2.2)
         ax.set_box_aspect((1,1,1))
-    fig.subplots_adjust(left=.03,right=.81,top=.92,bottom=.12,hspace=.17)
-    cb=fig.colorbar(im,cax=fig.add_axes([.88,.29,.025,.43]),extend='both'); cb.set_label('Local Spearman ρ',fontsize=23)
-    fig.suptitle('Joint 3D connectivity–transcriptome coupling',fontsize=29)
-    fig.text(.5,.04,'109 matched regions. Each point: local Spearman(connectivity, transcriptomic similarity).\nEllipsoid half-widths: spatial 0.10 / ontological 0.10 / morphological 0.20; at least 30 unordered pairs.\nUnsupported locations omitted. Colors saturate at ±0.6; values are not significance tests.',ha='center',fontsize=14)
+    fig.subplots_adjust(left=.03,right=.81,top=.92,bottom=.19,hspace=.45)
+    add_landscape_colorbar(fig, limit=.6, extend='both')
+    fig.suptitle('Joint 3D connectivity–transcriptome coupling',fontsize=40)
+    fig.text(.5,.04,'109 matched regions. Each point: local Spearman(connectivity, transcriptomic similarity).\nEllipsoid half-widths: spatial 0.10 / ontological 0.10 / morphological 0.20; at least 30 unordered pairs.\nUnsupported locations omitted. Colors saturate at ±0.6; values are not significance tests.',ha='center',fontsize=20)
     save_figure(fig,output,'spearman_3d_joint')
     pd.DataFrame(records).to_csv(output/'local_spearman_3d.csv',index=False)
 
@@ -352,4 +384,5 @@ def main():
 
 if __name__=='__main__':
     main()
+
 

@@ -1,0 +1,9 @@
+{
+  "seed": 20261109,
+  "repeats": 1000,
+  "n_regions": 109,
+  "n_all_pairs": 11772,
+  "n_positive_pairs": 6328,
+  "scaling": "fixed original full-data z-scores",
+  "sampling": "80% nodes without replacement, induced directed pairs"
+}

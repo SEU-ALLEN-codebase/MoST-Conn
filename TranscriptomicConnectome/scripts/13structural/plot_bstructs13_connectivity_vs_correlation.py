@@ -36,8 +36,9 @@ REGION_STRUCTURE = {region: name for name, regions in STRUCTURES.items() for reg
 GENE_REFERENCE = .817
 
 
-def marker_area(n):
-    return 300 + 1.2 * np.asarray(n)
+def marker_area(n, max_count):
+    # Compress area differences by 5%, anchored at the largest plotted point.
+    return 300 + 1.2 * (0.95 * np.asarray(n) + 0.05 * max_count)
 
 
 def read_matrix(path):
@@ -127,7 +128,7 @@ def draw(ax, connected, strong, result, threshold):
     radii = {}
     for row in connected.itertuples():
         color = STRUCTURE_COLORS[REGION_STRUCTURE[row.BSTRUCTS13]]
-        area = float(marker_area(row.eligible_pair_count_connectivity))
+        area = float(marker_area(row.eligible_pair_count_connectivity, connected.eligible_pair_count_connectivity.max()))
         ax.scatter(row.mean_ln_connectivity, row.mean_correlation, s=area,
                    facecolor=color, edgecolor='#333333', linewidth=1.5, zorder=5)
         labels.append((row.BSTRUCTS13, row.mean_ln_connectivity, row.mean_correlation))
@@ -149,7 +150,7 @@ def draw(ax, connected, strong, result, threshold):
     ax.set(xlim=xlim, ylim=ylim, xlabel='Mean ln(connectivity strength)',
            ylabel='Mean transcriptomic similarity')
     ax.set_title('Connected pairs: shifts to\nstrongly connected centroids', pad=125)
-    text = (f"Pearson = {result['pearson_r']:.4f} (p = {result['pearson_p']:.4f})"
+    text = (f"$r$ = {result['pearson_r']:.3f}"
             if result['pearson_r'] is not None else 'Pearson unavailable')
     ax.text(0, 1.025, text, transform=ax.transAxes, fontsize=FONT_SIZE, va='bottom')
     # ax.text(.99, 1.025, f"Connectivity threshold = {threshold:.3f}",
@@ -158,25 +159,25 @@ def draw(ax, connected, strong, result, threshold):
     #         transform=ax.get_yaxis_transform(), ha='left', va='bottom', fontsize=44,
     #         bbox=dict(facecolor='white', edgecolor='none', alpha=.8))
     for left, top, text in (
-        (True, True, 'High similarity /Low strength'),
-        (False, True, 'High similarity /\nHigh strength'),
-        (True, False, 'Low similarity /Low strength'),
-        (False, False, 'Low similarity /\nHigh strength')):
+        (True, True, 'High similarity | Low strength'),
+        (False, True, 'High similarity |\nHigh strength'),
+        (True, False, 'Low similarity | Low strength'),
+        (False, False, 'Low similarity |\nHigh strength')):
         xpos = (xlim[0]+threshold)/2 if left else (threshold+xlim[1])/2
         ypos = ylim[1]-.008 if top else ylim[0]+.008
         ax.text(xpos, ypos, text, ha='center', va='top' if top else 'bottom',
                 fontsize=55, color='#555555', zorder=1)
-    state_handles = [Line2D([], [], marker='o', linestyle='', color='#555555', markersize=18,
+    state_handles = [Line2D([], [], marker='o', linestyle='', color='#555555', markersize=18 * 1.5,
                             label='Connected centroid'),
                      Line2D([], [], marker='o', linestyle='', markeredgecolor='#333333', markeredgewidth=3,
-                            markerfacecolor='white', markersize=25, label='Strong centroid')]
+                            markerfacecolor='white', markersize=25 * 1.5, label='Strong centroid')]
     ax.legend(handles=state_handles, loc='upper left', bbox_to_anchor=(.005, .29),
               fontsize=49, frameon=False, labelspacing=.25)
     ax.text(.02, .14, 'Arrows: Connected → Strong',
             transform=ax.transAxes, fontsize=44, va='top')
     ax.spines[['top', 'right']].set_visible(False)
     for side in ('left', 'bottom'):
-        ax.spines[side].set_linewidth(3)
+        ax.spines[side].set_linewidth(3 * 1.75)
     ax.tick_params(axis='both', width=2.5, length=9, pad=10)
     ax.grid(False)
 
@@ -288,7 +289,7 @@ def main():
                     plotted_threshold=float(np.log(threshold)),
                     x_definition='Arithmetic mean of ln(C) within each pair group; masks applied to raw C',
                     gene_reference=GENE_REFERENCE, directed_pairs=True, statistics=result,
-                    marker_area='300 + 1.2 * all eligible within-division directed pair count, pt^2',
+                    marker_area='300 + 1.2 * (0.95 * eligible pair count + 0.05 * maximum plotted eligible pair count), pt^2',
                     structure_colors=STRUCTURE_COLORS,
                     centroid_definition='Arithmetic mean of ln(C) and arithmetic mean of gene correlation on the same raw-connectivity pair mask',
                     strong_endpoint='Fixed-size hollow marker; not a separate scatter analysis',

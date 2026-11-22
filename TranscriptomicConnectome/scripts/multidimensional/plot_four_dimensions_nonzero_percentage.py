@@ -120,7 +120,7 @@ def plot(panels, metric, errorbars, limits, destination):
     counts = np.concatenate([t.loc[t[count_column]>0,count_column].to_numpy(float) for _,_,t,_ in panels])
     log_min, log_max = np.log(counts).min(),np.log(counts).max()
     style = {'font.family':'DejaVu Sans','font.size':18,'axes.labelsize':21,'axes.titlesize':24,
-             'xtick.labelsize':16.5,'ytick.labelsize':16.5,'legend.fontsize':16.5,
+             'xtick.labelsize':16.5 * 1.3,'ytick.labelsize':16.5 * 1.3,'legend.fontsize':16.5,
              'pdf.fonttype':42,'svg.fonttype':'none'}
     with plt.rc_context(style):
         fig,ax = plt.subplots(figsize=(17.5,10))
@@ -148,13 +148,16 @@ def plot(panels, metric, errorbars, limits, destination):
         else:
             ax.yaxis.set_major_formatter(PercentFormatter(100))
         ax.spines[['top','right']].set_visible(False)
+        for side in ('bottom', 'left'):
+            ax.spines[side].set_linewidth(ax.spines[side].get_linewidth() * 2)
+            ax.spines[side].set_color('black')
         ax.grid(False)
         legend=ax.legend(handles=handles,loc='upper left',bbox_to_anchor=(1.02,.43),borderaxespad=0,frameon=False)
         ax.add_artist(legend)
         ax.legend(handles=[Line2D([],[],color='#888888',lw=4.3,ls='--',label='Weighted linear fit')],
                   loc='upper left',bbox_to_anchor=(1.02,.99),borderaxespad=0,frameon=False,fontsize=15,handlelength=2.8)
         for idx,(key,_,_,fit) in enumerate(panels):
-            ax.text(1.03,.91-idx*.06,f"Weighted $R^2$ = {fit['r_squared']:.4f}",transform=ax.transAxes,
+            ax.text(1.03,.91-idx*.06,f"Weighted $R^2$ = {fit['r_squared']:.3f}",transform=ax.transAxes,
                     va='top',fontsize=15,color=PALETTE[key][2])
         definition = 'n = region pairs with C > 0 per bin' if strength else 'n = all region pairs per bin'
         ax.text(1.03,.58,'Marker area: scaled log(n)\n'+definition,transform=ax.transAxes,va='top',fontsize=15,linespacing=1.6)

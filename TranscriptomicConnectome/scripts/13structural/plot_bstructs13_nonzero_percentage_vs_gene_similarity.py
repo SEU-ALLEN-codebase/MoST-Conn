@@ -35,9 +35,9 @@ STRUCTURE_COLORS = dict(zip(STRUCTURES, ('#477ba4', '#65936a', '#a478aa', '#c28b
 REGION_STRUCTURE = {region: name for name, regions in STRUCTURES.items() for region in regions}
 
 
-def marker_area(pair_count):
-    # Area in pt^2: a visible minimum plus a linear count-dependent increment.
-    return 300 + 1.2 * np.asarray(pair_count)
+def marker_area(pair_count, max_count):
+    # Compress area differences by 5%, anchored at the largest plotted point.
+    return 300 + 1.2 * (0.95 * np.asarray(pair_count) + 0.05 * max_count)
 
 
 def read_matrix(path):
@@ -86,22 +86,23 @@ def data_axis(values):
 def draw(ax, frame, result, subtitle, color, xlim, ylim, xticks, yticks):
     x, y = frame.nonzero_percentage.to_numpy(), frame.mean_correlation.to_numpy()
     colors = [STRUCTURE_COLORS[REGION_STRUCTURE[k]] for k in frame.BSTRUCTS13]
-    sizes = marker_area(frame.eligible_pair_count.to_numpy())
+    max_count = frame.eligible_pair_count.max()
+    sizes = marker_area(frame.eligible_pair_count.to_numpy(), max_count)
     ax.scatter(x, y, s=sizes, c=colors, edgecolors='#333333', linewidths=1.3, alpha=.9, zorder=3)
     ax._point_radii = dict(zip(frame.BSTRUCTS13, np.sqrt(sizes)/2 + 3))
     ax._region_labels = list(zip(frame.BSTRUCTS13, x, y))
     if result['pearson_r'] is not None:
-        text = f"Pearson = {result['pearson_r']:.4f} (p = {result['pearson_p']:.4f})"
+        text = f"$r$ = {result['pearson_r']:.3f}"
     else:
         text = 'Pearson correlation unavailable'
-    # 保留线性拟合虚线；统计注释仅显示 Pearson 和 p 值。
+    # 保留线性拟合虚线；统计注释仅显示 Pearson r。
     if len(x) >= 2 and np.ptp(x) > 0:
         fit = stats.linregress(x, y)
         fit_x = np.linspace(x.min(), x.max(), 200)
         ax.plot(fit_x, fit.slope * fit_x + fit.intercept,
                 color='#333333', linewidth=3, linestyle='--', zorder=2)
     from matplotlib.lines import Line2D
-    color_handles = [Line2D([], [], marker='o', linestyle='', markersize=30,
+    color_handles = [Line2D([], [], marker='o', linestyle='', markersize=30 * 1.5,
                            markerfacecolor=c, markeredgecolor='#333333', label=name)
                      for name, c in STRUCTURE_COLORS.items()]
     color_legend = ax.legend(handles=color_handles, title='Major structures',
@@ -109,7 +110,7 @@ def draw(ax, frame, result, subtitle, color, xlim, ylim, xticks, yticks):
                             fontsize=58, title_fontsize=62, frameon=False, labelspacing=.8)
     ax.add_artist(color_legend)
     count_examples = (10, 100, 500, 1000)
-    size_handles = [ax.scatter([], [], s=float(marker_area(n)), color='#999999',
+    size_handles = [ax.scatter([], [], s=float(marker_area(n, max_count)) * 1.5**2, color='#999999',
                               edgecolors='#333333', label=f'{n:,}') for n in count_examples]
     size_legend = ax.legend(handles=size_handles, title='Intra-structure pairs',
                            loc='upper left', bbox_to_anchor=(1.02, .47),
@@ -125,7 +126,7 @@ def draw(ax, frame, result, subtitle, color, xlim, ylim, xticks, yticks):
     ax.spines['top'].set_visible(False)
     ax.spines['right'].set_visible(False)
     for side in ('left', 'bottom'):
-        ax.spines[side].set_linewidth(3)
+        ax.spines[side].set_linewidth(3 * 1.75)
     ax.spines['left'].set_bounds(ylim[0], 1.)
     ax.spines['bottom'].set_bounds(xlim[0], 100.)
     ax.tick_params(axis='both', width=2.5, length=9, pad=10)
@@ -254,7 +255,7 @@ def main():
                     x_definition='100 * count(C_ij != 0 and i != j) / (n * (n - 1))',
                     y_definition='mean(G_ij for all i != j), including pairs with C_ij = 0',
                     directed_pairs=True, diagonal_excluded=True, statistics=result,
-                    marker_size_definition='area in pt^2 = 300 + 1.2 * eligible_pair_count',
+                    marker_size_definition='area in pt^2 = 300 + 1.2 * (0.95 * eligible_pair_count + 0.05 * maximum plotted eligible_pair_count); legend diameter scaled by 1.5',
                     structure_colors=STRUCTURE_COLORS,
                     excluded=summary.loc[~summary.included_in_scatter, 'BSTRUCTS13'].tolist())
     (output_dir / 'nonzero_percentage_vs_gene_similarity_statistics.json').write_text(

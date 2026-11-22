@@ -13,6 +13,24 @@ from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
+
+import matplotlib.font_manager as fm
+from pathlib import Path
+
+font_dir = Path("/home/csy/TranscriptomicConnectome/fonts")  
+
+for font_file in font_dir.glob("*.ttf"):
+    fm.fontManager.addfont(str(font_file))
+
+matplotlib.rcParams.update({
+    "font.family": "Arial",
+    "mathtext.fontset": "custom",
+    "mathtext.rm": "Arial",
+    "mathtext.it": "Arial:italic",
+    "mathtext.bf": "Arial:bold",
+    "pdf.fonttype": 42,
+})
+
 import matplotlib.pyplot as plt
 from scipy.stats import spearmanr
 
@@ -68,8 +86,8 @@ def compare(connectivity, similarity, ddof=0, include_dcor=False):
                        if weights.size else (np.nan, np.nan, np.nan))
     # 使用数值分位点划分，保持并列值在同一组；各组数量可能不完全相等。
     masks = {
-        "All off-diagonal pairs": off_diagonal,
-        "Off-diagonal connected pairs": nonzero,
+        "All region pairs": off_diagonal,
+        "Connected pairs": nonzero,
         "Weak-connectivity pairs": nonzero & (connectivity <= threshold),
         "High-connectivity pairs": off_diagonal & (connectivity > threshold),
         "Connected 0–25% (weakest)": nonzero & (connectivity <= q25),
@@ -109,12 +127,12 @@ def _plot_panel(results, output_dir, include_dcor=False, panel=""):
     labels = ["Spearman’s ρ", "dCor"] if include_dcor else ["Spearman’s ρ"]
     # Bind colors to group names so filtering panels does not shift the palette.
     group_colors = {
-        "All off-diagonal pairs": "#A6CEE4",
-        "Off-diagonal connected pairs": "#59AD80",
-        "Connected 0–25% (weakest)": "#72A86A",
-        "Connected 25–50%": "#ADBA65",
-        "Connected 50–75%": "#D4B35F",
-        "Connected >75% (strongest)": "#DE934D",
+        "All region pairs": "#C8E2FA",
+        "Connected pairs": "#A9D7D6",
+        "Connected 0–25% (weakest)": "#CCE1E5",
+        "Connected 25–50%": "#C5E0C8",
+        "Connected 50–75%": "#A9D1C8",
+        "Connected >75% (strongest)": "#75A0B1",
         "Weak-connectivity pairs": "#ED7D31",
         "High-connectivity pairs": "#70AD47",
         "Connected at/below-mean pairs": "#8064A2",
@@ -127,13 +145,13 @@ def _plot_panel(results, output_dir, include_dcor=False, panel=""):
     for i, (result, color) in enumerate(zip(results, colors)):
         y = centers + (i - (len(results) - 1) / 2) * 0.20
         values = [result[m] for m in metrics]
-        display_group = result["group"].replace("All off-diagonal pairs", "Off-diagonal pairs")
-        legend_label = f"{display_group}\n(n={result['n_pairs']:,})"
+        display_group = result["group"].replace("All region pairs", "All region pairs")
+        legend_label = f"{display_group}\n($n$={result['n_pairs']:,})"
         ax.barh(y, values, height=0.17, color=color,
                 label=legend_label, zorder=3)
         for pos, value in zip(y, values):
             if np.isfinite(value):
-                ax.annotate(f"{value:.4f}", (value, pos),
+                ax.annotate(f"{value:.3f}", (value, pos),
                             xytext=(6 if value >= 0 else -6, 0),
                             textcoords="offset points", va="center",
                             ha="left" if value >= 0 else "right", fontsize=27)
