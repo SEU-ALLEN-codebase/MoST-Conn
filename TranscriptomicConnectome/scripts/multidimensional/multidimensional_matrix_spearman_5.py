@@ -300,6 +300,138 @@ def plot_spearman_heatmap(correlation, labels, output_path, figsize=(16, 14),
         plt.close(fig)
 
 
+def plot_spearman_heatmap_full_labels(correlation, labels, output_path, figsize=(16, 14),
+                         cmap='Reds', dpi=300, label_fontsize=28, title_fontsize=30):
+    """完整五变量下三角热图 + 原尺寸五维 Spearman 网络；不修改相关计算或路径配置。
+
+    色标固定 [0.10, 0.80]，网络线宽与 |rho| 成正比；不是偏相关网络。
+    """
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import Normalize, LinearSegmentedColormap
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Circle, FancyArrowPatch
+
+    correlation = np.asarray(correlation, dtype=float)
+    if correlation.shape != (5, 5) or not np.isfinite(correlation).all():
+        raise ValueError('绘图需要有限的 5×5 相关矩阵')
+    display_names = {'genetic': 'Transcriptomic', 'connectivity': 'Connectivity',
+                     'morphological': 'Morphological', 'spatial': 'Spatial',
+                     'topological': 'Ontological'}
+    names = [display_names.get(name, name) for name in labels]
+    norm = Normalize(vmin=0.10, vmax=0.80, clip=True)
+    cmap = LinearSegmentedColormap.from_list('light_to_dark_red',
+                                            plt.get_cmap(cmap)(np.linspace(.18, .95, 256)))
+    with plt.rc_context({'font.family': 'DejaVu Sans', 'pdf.fonttype': 42}):
+        fig, ax = plt.subplots(figsize=figsize)
+        fig.subplots_adjust(left=0.20, right=0.91, bottom=0.18, top=0.88)
+        masked = np.ma.array(correlation, mask=np.triu(np.ones((5, 5), dtype=bool)))
+        mesh = ax.pcolormesh(np.arange(6), np.arange(6), masked,
+                             cmap=cmap, norm=norm, edgecolors='none')
+        for row in range(5):
+            for col in range(row):
+                value = correlation[row, col]
+                ax.add_patch(plt.Rectangle((col, row), 1, 1, fill=False,
+                                          edgecolor='white', linewidth=2))
+                ax.text(col + .5, row + .5, f'{value:.3f}', ha='center',
+                        va='center', fontsize=26,
+                        color='white' if value > .58 else '#172432')
+        ax.set(xlim=(0, 5), ylim=(5, 0), aspect='equal')
+        ax.set_xticks(np.arange(4) + .5, names[:4], rotation=35, ha='right', fontsize=label_fontsize)
+        ax.set_yticks(np.arange(1, 5) + .5, names[1:], fontsize=label_fontsize)
+        ax.tick_params(length=0, pad=12)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        fig.suptitle('Spearman Across Five Dimensions', fontsize=title_fontsize, y=.96)
+        fig.text(.55, .91, 'Lower triangle: pairwise correlations | Network: the same correlations',
+                 ha='center', fontsize=14, color='#526172')
+        cax = ax.inset_axes([.83, .025, .035, .37])
+        cb = fig.colorbar(mesh, cax=cax, extend='both' if np.any((correlation[np.tril_indices(5, -1)] < .1) | (correlation[np.tril_indices(5, -1)] > .8)) else 'neither')
+        cb.set_ticks([.10, .20, .30, .40, .50, .60, .70, .80])
+        cb.ax.tick_params(labelsize=22)
+        cb.set_label(r'Spearman $\rho$', fontsize=26, labelpad=16)
+
+        # 固定可复现的网络布局，放入被遮蔽的右上区域；Spatial 居中。
+        net = ax.inset_axes([.43, .40, .64, .61])
+        pos = np.array([[.12, .86], [.12, .12], [.88, .12], [.50, .49], [.88, .86]])
+        strongest = max(combinations(range(5), 2), key=lambda ij: abs(correlation[ij]))
+        for i, j in combinations(range(5), 2):
+            value = correlation[i, j]
+            color = '#ac2944' if (i, j) == strongest else '#218b92' if 3 in (i, j) else '#c4ccd3'
+            if (i, j) in ((0, 2), (1, 4)):
+                net.add_patch(FancyArrowPatch(pos[i], pos[j], arrowstyle='-',
+                              connectionstyle='arc3,rad=0.32', color=color,
+                              linewidth=10 * abs(value), zorder=1))
+                continue
+            net.plot(pos[[i, j], 0], pos[[i, j], 1], color=color,
+                     lw=10 * abs(value), alpha=.95, zorder=1,
+                     linestyle='--' if value < 0 else '-')
+            if (i, j) == strongest or 3 in (i, j):
+                midpoint = (pos[i] + pos[j]) / 2
+                net.text(*midpoint, f'{value:.3f}', fontsize=17, ha='center', va='center',
+                         color=color, bbox=dict(facecolor='white', edgecolor='none', pad=2), zorder=4)
+        for i, (x, y) in enumerate(pos):
+            color = '#218b92' if i == 3 else '#ac2944' if i in strongest else '#526172'
+            net.add_patch(Circle((x, y), .045, facecolor=color, edgecolor='white', lw=2, zorder=5))
+            dy = -.09 if i in (1, 2) else .09
+            label_x, label_y = (x + .065, y) if i == 3 else (x, y + dy)
+            net.text(label_x, label_y, names[i], fontsize=24, fontweight='bold',
+                     ha='left' if i == 3 else 'center', va='center', color=color, zorder=6)
+        net.set(xlim=(-.05, 1.05), ylim=(-.08, 1.05))
+        net.axis('off')
+        net.set_title('Spearman network', fontsize=30, y=.96, pad=0)
+        handles = [Line2D([0], [0], color=color, lw=4, label=label)
+                   for color, label in [('#ac2944', 'Strongest pair'),
+                                        ('#218b92', 'Spatial links'),
+                                        ('#c4ccd3', 'Other links')]]
+        ax.legend(handles=handles, loc='center', bbox_to_anchor=(.17, .91),
+                   ncol=1, frameon=False, fontsize=16, handlelength=1.5,
+                   columnspacing=1.0, title=r'Line width $\propto |\rho|$', title_fontsize=17)
+        spatial = np.delete(correlation[3], 3)
+        fig.text(.55, -.005,
+                 f'{names[strongest[0]]} - {names[strongest[1]]}: rho = {correlation[strongest]:.3f}'
+                 f'    |    Spatial links: rho = {spatial.min():.3f} - {spatial.max():.3f}',
+                 ha='center', fontsize=15, color='#374657')
+        _enlarge_plot_fonts(fig, ax, net, cb)
+        # 先完成原版字号适配，再仅平移网络，保持原有物理尺寸和比例。
+        fig.canvas.draw()
+        net_bounds = net.get_position().frozen()
+        base = ax.get_position().frozen()
+        net.set_axes_locator(None)
+        net.set_position([net_bounds.x0 + .25 * base.width, net_bounds.y0,
+                          net_bounds.width, net_bounds.height])
+        # 完整标签及对角线；图例、色条移至空白处。
+        xsize = ax.get_xticklabels()[0].get_fontsize()
+        ysize = ax.get_yticklabels()[0].get_fontsize()
+        ax.set_xticks(np.arange(5) + .5, names, rotation=35, ha='right', fontsize=xsize)
+        ax.set_yticks(np.arange(5) + .5, names, fontsize=ysize)
+        for i in range(5):
+            ax.add_patch(plt.Rectangle((i, i), 1, 1, facecolor='#e8ebee',
+                                       edgecolor='white', linewidth=2))
+            ax.text(i + .5, i + .5, f'{correlation[i, i]:.3f}', ha='center', va='center',
+                    fontsize=ax.texts[0].get_fontsize(), color='#172432')
+        ax.get_legend().set_bbox_to_anchor((.39, .91))
+        cb.ax.set_axes_locator(None)
+        cb.ax.set_position([base.x0 + 1.04 * base.width, base.y0 + .025 * base.height,
+                            .035 * base.width, .37 * base.height])
+        cb.ax.yaxis.set_label_coords(3.5, .5, transform=cb.ax.transAxes)
+        fig.canvas.draw()
+        assert np.allclose(net.get_position().bounds[2:], net_bounds.bounds[2:])
+        from matplotlib.transforms import Bbox
+        renderer = fig.canvas.get_renderer()
+        # Explicitly include translated inset axes outside the parent heatmap.
+        bounds = Bbox.union([fig.get_tightbbox(renderer),
+                             net.get_tightbbox(renderer).transformed(fig.dpi_scale_trans.inverted()),
+                             cb.ax.get_tightbbox(renderer).transformed(fig.dpi_scale_trans.inverted())]).padded(.12)
+        output_path = Path(output_path)
+        fig.savefig(output_path, dpi=dpi, bbox_inches=bounds, facecolor='white')
+        fig.savefig(output_path.with_suffix('.pdf'), bbox_inches=bounds, facecolor='white')
+        fig.savefig(output_path.with_name(output_path.stem + '_preview.png'), dpi=100,
+                    bbox_inches=bounds, facecolor='white')
+        plt.close(fig)
+
+
 def main():
     """直接配置路径，读取数据并保存相关矩阵、检查报告和热图。"""
     input_dir = Path('/home/csy/TranscriptomicConnectome/data/matrix')
@@ -370,6 +502,12 @@ def main():
         plot_spearman_heatmap(correlation, dimension_names, version_heatmap_path,
                              figsize=heatmap_figsize, cmap=heatmap_cmap, dpi=heatmap_dpi)
         print(f'热图已保存：{version_heatmap_path.resolve()}')
+        full_labels_path = version_heatmap_path.with_name(
+            version_heatmap_path.stem + '_full_labels' + version_heatmap_path.suffix)
+        plot_spearman_heatmap_full_labels(
+            correlation, dimension_names, full_labels_path,
+            figsize=heatmap_figsize, cmap=heatmap_cmap, dpi=heatmap_dpi)
+        print(f'五变量完整标签热图已保存：{full_labels_path.resolve()}')
 
 
 if __name__ == '__main__':

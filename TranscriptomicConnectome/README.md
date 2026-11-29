@@ -48,15 +48,15 @@
 6. 得到 185x185 脑区空间接近度矩阵：
 (1) 计算脑区空间距离矩阵，此处使用EDT计算两脑区之间的对称平均最近距离。
 对称平均最近距离：区域 A 中每个体素到区域 B 最近体素距离的平均值，与区域 B 中每个体素到区域 A 最近体素距离的平均值，两者取算术平均。
-生成：data/matrix/Zhuang-ABCA/spatial/spatial_distance_185x185.csv
+生成：data/matrix/Zhuang-ABCA/spatial/spatial_distance_full_regions_185x185.csv
 使用脚本：scripts/compute_region_distance_matrix_full_regions.py
 
 (2) 反向、归一化得到脑区空间接近度矩阵。
-生成：data/matrix/Zhuang-ABCA/spatial/spatial_closeness_185x185_inverse_normalized_diagonalmax.csv
+生成：data/matrix/Zhuang-ABCA/spatial/spatial_closeness_full_regions_185x185_inverse_normalized_diagonalmax.csv
 使用脚本：scripts/process_matrix.py
 
 11. 得到与形态学相似性矩阵脑区数量一致的 109x109 空间接近度矩阵和距离矩阵。
-生成：data/matrix/Zhuang-ABCA/spatial/spatial_closeness_109x109_inverse_normalized_diagonalmax.csv，data/matrix/Zhuang-ABCA/spatial/spatial_distance_109x109.csv
+生成：data/matrix/Zhuang-ABCA/spatial/spatial_closeness_full_regions_109x109_inverse_normalized_diagonalmax.csv，data/matrix/Zhuang-ABCA/spatial/spatial_distance_full_regions_109x109.csv
 使用脚本：scripts/filter/filter_matrix_by_morphological_region.py
 
 ## ontology 相似性矩阵

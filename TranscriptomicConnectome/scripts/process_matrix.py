@@ -168,8 +168,8 @@ def process_matrix(matrix,
 # ============================================================
 def main():
     # ====================== 在这里修改配置 ======================
-    input_path  = '/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/spatial/spatial_distance_185x185.csv'
-    output_path = '/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/spatial/spatial_closeness_185x185_inverse_normalized_diagonalmax.csv'
+    input_path  = '/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/spatial/spatial_distance_full_regions_185x185.csv'
+    output_path = '/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/spatial/spatial_closeness_full_regions_185x185_inverse_normalized_diagonalmax.csv'
 
     # 归一化
     normalize          = True    # 是否进行 Min-Max 归一化
