@@ -1,0 +1,5 @@
+# Install after requirements.txt. Original versions were not supplied.
+# Raw preprocessing was not rerun during the submission audit.
+scanpy
+# Additional dependency for the external pylib image-loading workflow.
+SimpleITK

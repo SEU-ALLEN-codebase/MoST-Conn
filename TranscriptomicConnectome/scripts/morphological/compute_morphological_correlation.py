@@ -1,12 +1,8 @@
 #!/usr/bin/env python
-"""
-计算不同脑区（基于 mapped_region 划分）之间的皮尔逊相关系数。
-特征集使用 BrainParcellation-main/microenviron/config.py 中定义的 FEAT24D。
-
-输出：
-    - region_feature_matrix.csv: 每个脑区的 24 维特征均值矩阵
-    - region_pearson_corr.csv:   脑区之间的皮尔逊相关系数矩阵
-    - region_pearson_pvalue.csv: 对应的 p 值矩阵
+"""Calculate Pearson correlations between mapped_region groups using FEAT24D from
+BrainParcellation-main/microenviron/config.py. Outputs: region_feature_matrix.csv, regional
+means of 24 features; region_pearson_corr.csv, regional Pearson correlations;
+region_pearson_pvalue.csv, corresponding p-values.
 """
 
 import os
@@ -14,7 +10,7 @@ import sys
 import numpy as np
 import pandas as pd
 
-# ── 从 config.py 导入 FEAT24D ──────────────────────────────────
+# Import FEAT24D from config.py.
 CONFIG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          '..', 'BrainParcellation-main', 'microenviron')
 sys.path.insert(0, CONFIG_DIR)
@@ -22,17 +18,17 @@ from config import __FEAT24D__
 
 FEATURES = __FEAT24D__
 
-# ── 文件路径 ──────────────────────────────────────────────────
+# File paths.
 INPUT_CSV = '/home/csy/TranscriptomicConnectome/data/dendritic_morphology/preprocessed_features_101k_mapped_filtered_zscore.csv'
 OUTPUT_DIR = '/home/csy/TranscriptomicConnectome/data/dendritic_morphology'
 
-# ── 1. 读取数据 ──────────────────────────────────────────────
+# 1. Read data.
 print(f"Loading data from: {INPUT_CSV}")
 df = pd.read_csv(INPUT_CSV, index_col=0)
 print(f"  Total samples: {len(df)}")
 
-# ── 2. 提取 24 个特征 + mapped_region ────────────────────────
-# 检查 FEAT24D 中的每个特征是否都存在于 CSV 列中
+# 2. Extract 24 features and mapped_region.
+# Check every FEAT24D feature is a CSV column.
 available = [f for f in FEATURES if f in df.columns]
 missing = [f for f in FEATURES if f not in df.columns]
 if missing:
@@ -41,7 +37,7 @@ if missing:
 feat_df = df[available + ['mapped_region']].copy()
 print(f"  Features used ({len(available)}): {available}")
 
-# ── 3. 按脑区分组，计算每个脑区的 24 维特征均值 ────────────────
+# 3. Group by region and compute the 24 regional feature means.
 region_groups = feat_df.groupby('mapped_region')
 region_means = region_groups[available].mean()
 region_counts = region_groups.size()
@@ -50,14 +46,14 @@ print(f"  Number of brain regions: {len(region_means)}")
 print(f"  Min samples per region: {region_counts.min()}")
 print(f"  Max samples per region: {region_counts.max()}")
 
-# 保存每个脑区的特征均值矩阵
+# Save regional mean features.
 feat_matrix_path = os.path.join(OUTPUT_DIR, 'region_feature_matrix_zscore.csv')
 region_means.to_csv(feat_matrix_path)
 print(f"Saved feature matrix to: {feat_matrix_path}")
 
-# ── 4. 计算脑区之间的皮尔逊相关系数 ──────────────────────────
-# region_means 的形状: (n_regions, 24)
-# 每一行是一个脑区的 24 维特征向量
+# 4. Calculate interregional Pearson correlations.
+# region_means has shape (n_regions, 24).
+# Each row is a region's 24-dimensional feature vector.
 region_names = region_means.index.tolist()
 feature_matrix = region_means.values  # (n_regions, 24)
 
@@ -76,7 +72,7 @@ for i in range(n_regions):
         pval_matrix[i, j] = p
         pval_matrix[j, i] = p
 
-# 保存相关系数矩阵
+# Save the correlation matrix.
 corr_df = pd.DataFrame(corr_matrix, index=region_names, columns=region_names)
 pval_df = pd.DataFrame(pval_matrix, index=region_names, columns=region_names)
 
@@ -88,8 +84,8 @@ pval_df.to_csv(pval_path)
 print(f"Saved Pearson correlation matrix to: {corr_path}")
 print(f"Saved p-value matrix to: {pval_path}")
 
-# ── 5. 打印统计摘要 ──────────────────────────────────────────
-# 提取上三角（去掉对角线）的相关系数
+# 5. Print summary statistics.
+# Extract upper-triangle correlations without the diagonal.
 upper_tri_idx = np.triu_indices(n_regions, k=1)
 upper_corr = corr_matrix[upper_tri_idx]
 
@@ -100,7 +96,7 @@ print(f"  Min r:    {np.min(upper_corr):.4f}")
 print(f"  Max r:    {np.max(upper_corr):.4f}")
 print(f"  Median r: {np.median(upper_corr):.4f}")
 
-# 找出相关性最高和最低的脑区对
+# Find pairs with highest and lowest correlations.
 max_idx = np.argmax(upper_corr)
 min_idx = np.argmin(upper_corr)
 region_i_max = region_names[upper_tri_idx[0][max_idx]]

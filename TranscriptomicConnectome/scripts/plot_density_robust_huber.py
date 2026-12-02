@@ -1,4 +1,4 @@
-"""青绿色二维直方图；沿用散点图排版，横坐标 ln(C)。"""
+"""Teal two-dimensional histogram retaining scatter layout, with ln(C) on the x-axis."""
 from pathlib import Path
 import numpy as np
 import statsmodels.api as sm
@@ -61,7 +61,7 @@ def main():
     ye = np.linspace(.2, 1, 21)
     counts, _, _ = np.histogram2d(x, y, bins=(xe, ye))
     assert counts.sum() == len(pairs)
-    # 以参考色 #A9D7D6 为基准，HSV 饱和度提高 15%；零计数保持白色。
+    # Increase HSV saturation 15% relative to #A9D7D6; zero-count bins stay white.
     cmap = LinearSegmentedColormap.from_list(
         'Reference_teal', ['#E3F3F3', '#A2D7D6', '#579E9C', '#205E5C'])
     cmap.set_bad('white')

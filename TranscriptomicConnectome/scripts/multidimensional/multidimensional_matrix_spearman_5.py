@@ -1,11 +1,9 @@
-"""计算五个维度的整体 Spearman 相关系数，输出 5×5 矩阵。
-
-输入为带行列脑区标签的五个 109×109 CSV；按标签对齐。
-输出两个版本：全部有效非对角线位置，以及连接强度非零的有效非对角线位置。
-两版均保留上下三角；每版十对比较使用同一共同有效位置。
-对原始数值进行平均秩转换，不做对数转换，再计算秩之间的相关系数，
-因此不需要额外进行 Z-score；预先做 Z-score 不改变相关系数。
-输出矩阵的行列是五个维度，自相关对角线为 1；输入方向性仍被保留。
+"""Compute a 5 x 5 Spearman matrix from five label-aligned 109 x 109 CSVs. Output all valid off-
+diagonal entries and nonzero-connectivity valid off-diagonal entries separately. Retain both
+triangles; use a common valid mask for all ten comparisons in each version. Average-rank raw
+values without logging, then correlate ranks. Additional z-standardization is unnecessary and
+does not change correlations. Output axes are dimensions, self-correlations are 1, and input
+directionality is preserved.
 """
 import csv
 import json
@@ -25,7 +23,7 @@ FILES = [
 
 
 def read_matrix(path, size=109):
-    """读取矩阵并校验标签；记录非数值、缺失值和无穷值的原始位置。"""
+    """Read and validate labels; record original nonnumeric, missing and infinite positions."""
     with path.open(encoding='utf-8-sig', newline='') as handle:
         rows = list(csv.reader(handle))
     if len(rows) != size + 1 or any(len(row) != size + 1 for row in rows):
@@ -53,7 +51,9 @@ def read_matrix(path, size=109):
 
 
 def calculate_spearman(data, nonzero_connectivity=False):
-    """返回 5×5 Spearman 矩阵及共同有效掩码；常数维度无法定义相关系数。"""
+    """Return the 5 x 5 Spearman matrix and common mask; constant dimensions have undefined
+    correlations.
+    """
     data = np.asarray(data, dtype=float)
     if data.ndim != 3 or data.shape[0] != 5 or data.shape[1] != data.shape[2]:
         raise ValueError('输入形状必须为 (5, n, n)')
@@ -62,7 +62,7 @@ def calculate_spearman(data, nonzero_connectivity=False):
         mask &= data[1] != 0
     if mask.sum() < 2:
         raise ValueError('共同有效的非对角线位置不足两个')
-    # 相同掩码按相同顺序展开，确保五个向量的每个元素对应同一有向连接。
+    # Flatten the same mask in the same order so each entry represents the same directed connection.
     vectors = rankdata(data[:, mask], axis=1, method='average')
     stds = vectors.std(axis=1, ddof=0)
     bad = np.flatnonzero((stds == 0) | ~np.isfinite(stds))
@@ -200,9 +200,9 @@ def _enlarge_plot_fonts(fig, ax, net, cb):
 
 def plot_spearman_heatmap(correlation, labels, output_path, figsize=(16, 14),
                          cmap='Reds', dpi=300, label_fontsize=28, title_fontsize=30):
-    """严格下三角热图 + 五维 Spearman 网络；不修改相关计算或路径配置。
-
-    色标固定 [0.10, 0.80]，网络线宽与 |rho| 成正比；不是偏相关网络。
+    """Strict lower-triangle heatmap plus five-dimensional Spearman network; retain calculations
+    and paths. Color range [0.10, 0.80]; widths proportional to absolute rho. Not a partial-
+    correlation network.
     """
     import matplotlib
     matplotlib.use('Agg')
@@ -250,7 +250,7 @@ def plot_spearman_heatmap(correlation, labels, output_path, figsize=(16, 14),
         cb.ax.tick_params(labelsize=22)
         cb.set_label(r'Spearman $\rho$', fontsize=26, labelpad=16)
 
-        # 固定可复现的网络布局，放入被遮蔽的右上区域；Spatial 居中。
+        # Fixed reproducible network layout in the masked upper-right area, with Spatial at the center.
         net = ax.inset_axes([.43, .40, .64, .61])
         pos = np.array([[.12, .86], [.12, .12], [.88, .12], [.50, .49], [.88, .86]])
         strongest = max(combinations(range(5), 2), key=lambda ij: abs(correlation[ij]))
@@ -302,9 +302,9 @@ def plot_spearman_heatmap(correlation, labels, output_path, figsize=(16, 14),
 
 def plot_spearman_heatmap_full_labels(correlation, labels, output_path, figsize=(16, 14),
                          cmap='Reds', dpi=300, label_fontsize=28, title_fontsize=30):
-    """完整五变量下三角热图 + 原尺寸五维 Spearman 网络；不修改相关计算或路径配置。
-
-    色标固定 [0.10, 0.80]，网络线宽与 |rho| 成正比；不是偏相关网络。
+    """Full five-variable lower-triangle heatmap plus original-sized network; retain calculations
+    and paths. Color range [0.10, 0.80]; widths proportional to absolute rho. Not a partial-
+    correlation network.
     """
     import matplotlib
     matplotlib.use('Agg')
@@ -352,7 +352,7 @@ def plot_spearman_heatmap_full_labels(correlation, labels, output_path, figsize=
         cb.ax.tick_params(labelsize=22)
         cb.set_label(r'Spearman $\rho$', fontsize=26, labelpad=16)
 
-        # 固定可复现的网络布局，放入被遮蔽的右上区域；Spatial 居中。
+        # Fixed reproducible network layout in the masked upper-right area, with Spatial at the center.
         net = ax.inset_axes([.43, .40, .64, .61])
         pos = np.array([[.12, .86], [.12, .12], [.88, .12], [.50, .49], [.88, .86]])
         strongest = max(combinations(range(5), 2), key=lambda ij: abs(correlation[ij]))
@@ -394,14 +394,14 @@ def plot_spearman_heatmap_full_labels(correlation, labels, output_path, figsize=
                  f'    |    Spatial links: rho = {spatial.min():.3f} - {spatial.max():.3f}',
                  ha='center', fontsize=15, color='#374657')
         _enlarge_plot_fonts(fig, ax, net, cb)
-        # 先完成原版字号适配，再仅平移网络，保持原有物理尺寸和比例。
+        # Fit original fonts first, then translate the network preserving physical size and proportions.
         fig.canvas.draw()
         net_bounds = net.get_position().frozen()
         base = ax.get_position().frozen()
         net.set_axes_locator(None)
         net.set_position([net_bounds.x0 + .25 * base.width, net_bounds.y0,
                           net_bounds.width, net_bounds.height])
-        # 完整标签及对角线；图例、色条移至空白处。
+        # Full labels and diagonal; move legend and colorbar into empty space.
         xsize = ax.get_xticklabels()[0].get_fontsize()
         ysize = ax.get_yticklabels()[0].get_fontsize()
         ax.set_xticks(np.arange(5) + .5, names, rotation=35, ha='right', fontsize=xsize)
@@ -433,12 +433,12 @@ def plot_spearman_heatmap_full_labels(correlation, labels, output_path, figsize=
 
 
 def main():
-    """直接配置路径，读取数据并保存相关矩阵、检查报告和热图。"""
+    """Configure paths, read data, and save correlations, validation reports and heatmaps."""
     input_dir = Path('/home/csy/TranscriptomicConnectome/data/matrix')
     output_dir = Path('/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/multidimensional')
-    # 名称与 FILES 的顺序一一对应，用于标注输出矩阵。
+    # Names correspond to FILES order and label output matrices.
     dimension_names = ['genetic', 'connectivity', 'morphological', 'spatial', 'topological']
-    # 绘图配置：参考热图的画布尺寸、配色和分辨率。
+    # Match the reference heatmap canvas, colors and resolution.
     heatmap_path = output_dir / 'spearman_5x5_heatmap.png'
     heatmap_figsize = (16, 14)
     heatmap_cmap = 'Reds'
@@ -455,7 +455,7 @@ def main():
         reordered.append(rows != labels or columns != labels)
     data = np.stack(arrays)
     output_dir.mkdir(parents=True, exist_ok=True)
-    # 原始文件位置从1开始，不含标签行列；即使无异常，也保留只有表头的报告。
+    # Original positions are one-based excluding label rows/columns; retain a header-only report if no issues occur.
     with (output_dir / 'invalid_positions.csv').open('w', encoding='utf-8-sig', newline='') as handle:
         writer = csv.writer(handle)
         writer.writerow(['source_file', 'matrix_row_1based', 'matrix_column_1based', 'row_region', 'column_region', 'original_value', 'position_type'])

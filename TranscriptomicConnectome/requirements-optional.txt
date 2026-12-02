@@ -1,0 +1,3 @@
+# Optional: compare_matrix_correlations.py --dcor.
+# Original version unknown; dCor was not included in the numerical audit.
+dcor

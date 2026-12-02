@@ -1,9 +1,9 @@
-"""比较带行列脑区标签的两个 CSV，生成六组主图和四组阈值分组图。
-
-所有组排除对角线，保留 i→j 和 j→i，不进行对数转换。
-强/弱连接阈值使用完整矩阵（含零值和对角线）的 mean + 3SD；弱连接为非零且不超过该阈值。
-平均值分组也使用完整矩阵（含零值和对角线）的 mean。
-非零连接按强度从低到高分为四组；分位点处的并列值归入较低强度组。
+"""Compare two region-labeled CSV matrices, producing six main groups and four threshold groups.
+Exclude diagonals and retain both directions without log transformation. Strong/weak thresholds
+use full-matrix mean + 3SD including zeros and diagonal entries; weak connections are nonzero
+and do not exceed the threshold. Mean-based groups also use the full matrix. Divide nonzero
+connections into four ascending strength groups; assign quantile-boundary ties to the lower
+group.
 """
 
 import csv
@@ -36,7 +36,9 @@ from scipy.stats import spearmanr
 
 
 def read_matrix(path):
-    """严格校验标签与数值；遇到缺失或无穷值报错，不静默删掉数据。"""
+    """Strictly validate labels and values; raise errors for missing or infinite values without
+    silently dropping data.
+    """
     with Path(path).open(encoding="utf-8-sig", newline="") as f:
         rows = list(csv.reader(f))
     columns = [s.strip() for s in rows[0][1:]]
@@ -52,19 +54,21 @@ def read_matrix(path):
     values = np.array([row[1:] for row in rows[1:]], dtype=float)
     if not np.isfinite(values).all():
         raise ValueError(f"{path}: 存在 NaN/Inf，请先处理缺失或无效数据")
-    # 将列顺序调整为本矩阵的行标签顺序。
+    # Align columns to this matrix's row-label order.
     values = values[:, [columns.index(s) for s in labels]]
     return labels, values
 
 
 def compute_metrics(x, y, include_dcor=False):
-    """计算 Spearman，可选计算有偏样本距离相关 dCor；不足两个样本或常量组返回 NaN。"""
+    """Compute Spearman and optionally biased sample dCor; return NaN for fewer than two
+    observations or constant groups.
+    """
     values = dict(spearman=np.nan)
     if include_dcor:
         values["dcor"] = np.nan
     if x.size < 2:
         return values
-    # 先缩放以改善数值稳定性，不改变秩相关系数。
+    # Rescale for numerical stability without changing rank correlation.
     x = x / max(float(np.max(np.abs(x))), 1e-300)
     y = y / max(float(np.max(np.abs(y))), 1e-300)
     if np.ptp(x) > 0 and np.ptp(y) > 0:
@@ -84,7 +88,7 @@ def compare(connectivity, similarity, ddof=0, include_dcor=False):
     weights = connectivity[nonzero]
     q25, q50, q75 = (np.quantile(weights, [0.25, 0.50, 0.75])
                        if weights.size else (np.nan, np.nan, np.nan))
-    # 使用数值分位点划分，保持并列值在同一组；各组数量可能不完全相等。
+    # Split at numerical quantiles, retaining ties together; group sizes may differ.
     masks = {
         "All region pairs": off_diagonal,
         "Connected pairs": nonzero,
@@ -169,7 +173,7 @@ def _plot_panel(results, output_dir, include_dcor=False, panel=""):
     for spine in ax.spines.values():
         spine.set_visible(False)
     ax.tick_params(axis="both", length=0)
-    ax.tick_params(axis="x", labelsize=24)  # 放大横轴刻度字号
+    ax.tick_params(axis="x", labelsize=24)  # Increase x-axis tick-label size.
     fig.suptitle("Similarity between the two matrices", fontsize=42, y=0.94)
     ax.set_xlabel("Spearman correlation coefficient" if not include_dcor else "Correlation coefficient", fontsize=30, labelpad=18)
     ax.legend(loc="center left", bbox_to_anchor=(1.04, 0.43), frameon=False,
@@ -189,9 +193,9 @@ def _plot_panel(results, output_dir, include_dcor=False, panel=""):
 
 
 def main():
-    include_dcor = False  # 改为 True 启用 dCor；也可使用命令行 --dcor。
+    include_dcor = False  # Set True to enable dCor; --dcor is also available.
 
-    # 在这里配置完整路径。
+    # Configure full paths here.
     connectivity_path = Path('/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/connectivity/connectivity_bilateral_sum_filtered_1_185x185.csv')
     similarity_path = Path('/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/genetic/brain_region_correlation_1_185x185.csv')
     output_dir = Path('/home/csy/TranscriptomicConnectome/pics/Zhuang-ABCA')
@@ -203,7 +207,7 @@ def main():
     args = parser.parse_args()
     connectivity_path, similarity_path = args.connectivity, args.similarity
     output_dir, include_dcor = args.output_dir, args.dcor
-    ddof = 0  # 总体标准差；如需样本标准差，改为 1。
+    ddof = 0  # Population SD; use 1 for sample SD if needed.
 
     labels, connectivity = read_matrix(connectivity_path)
     other_labels, similarity = read_matrix(similarity_path)

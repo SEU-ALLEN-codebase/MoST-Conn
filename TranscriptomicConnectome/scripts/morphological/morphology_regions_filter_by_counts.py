@@ -1,8 +1,6 @@
-"""
-脚本功能：筛选掉细胞数占比小于0.05%的脑区
-          并生成所有脑区细胞数柱状图
-输入文件：/home/csy/TranscriptomicConnectome/data/dendritic_morphology/preprocessed_features_101k_mapped.csv
-脑区划分依据：mapped_region列
+"""Remove regions containing less than 0.05% of cells and plot all regional cell counts. Input: /ho
+me/csy/TranscriptomicConnectome/data/dendritic_morphology/preprocessed_features_101k_mapped.csv.
+Regions are defined by mapped_region.
 """
 
 import pandas as pd
@@ -10,19 +8,19 @@ import os
 import matplotlib.pyplot as plt
 import numpy as np
 
-# 配置路径
+# Configure paths.
 input_path = '/home/csy/TranscriptomicConnectome/data/dendritic_morphology/preprocessed_features_101k_mapped.csv'
 output_path = '/home/csy/TranscriptomicConnectome/data/dendritic_morphology/preprocessed_features_101k_mapped_filtered.csv'
 plot_output_path = '/home/csy/TranscriptomicConnectome/data/dendritic_morphology/region_cell_counts_bar.png'
 
-# 筛选阈值：细胞数占比小于0.05%的脑区将被移除
+# Remove regions with cell proportions below 0.05%.
 threshold = 0.0005  # 0.05% = 0.0005
 
 print("正在读取数据...")
-# 由于文件较大，使用分块读取统计
+# Count in chunks because the file is large.
 chunk_size = 100000
 
-# 第一遍：统计每个脑区的细胞数
+# First pass: count cells per region.
 region_counts = {}
 total_rows = 0
 
@@ -36,13 +34,13 @@ for chunk in pd.read_csv(input_path, chunksize=chunk_size, usecols=['mapped_regi
 print(f"\n总细胞数: {total_rows:,}")
 print(f"原始脑区数量: {len(region_counts)}")
 
-# 计算每个脑区的占比
+# Compute regional proportions.
 region_df = pd.DataFrame([
     {'mapped_region': region, 'count': count, 'ratio': count / total_rows}
     for region, count in region_counts.items()
 ])
 
-# 找出需要保留的脑区
+# Identify retained regions.
 kept_regions = region_df[region_df['ratio'] >= threshold]['mapped_region'].tolist()
 removed_regions = region_df[region_df['ratio'] < threshold]
 
@@ -54,7 +52,7 @@ if len(removed_regions) > 0:
     for _, row in removed_regions.iterrows():
         print(f"  {row['mapped_region']}: {row['count']} 个细胞 ({row['ratio']*100:.4f}%)")
 
-# 绘制脑区细胞数柱状图
+# Plot regional cell counts.
 print(f"\n正在生成脑区细胞数柱状图...")
 region_df_sorted = region_df.sort_values('count', ascending=False).reset_index(drop=True)
 
@@ -64,7 +62,7 @@ x = np.arange(len(region_df_sorted))
 colors = ['#2196F3' if r in kept_regions else '#F44336' for r in region_df_sorted['mapped_region']]
 bars = ax.bar(x, region_df_sorted['count'], color=colors, edgecolor='white', linewidth=0.5)
 
-# 标注阈值线（0.05%占比对应的细胞数）
+# Mark the cell-count threshold corresponding to 0.05%.
 threshold_count = total_rows * threshold
 ax.axhline(y=threshold_count, color='#FF9800', linestyle='--', linewidth=1.5,
            label=f'阈值线 (0.05% = {threshold_count:.0f} cells)')
@@ -78,7 +76,7 @@ ax.set_yscale('log')
 ax.legend(loc='upper right', fontsize=10)
 ax.grid(axis='y', alpha=0.3)
 
-# 在柱子上方标注具体数值（仅标注数量较少的脑区以避免拥挤）
+# Label smaller regions only to avoid crowding.
 for bar, count in zip(bars, region_df_sorted['count']):
     if count < threshold_count * 3:
         ax.text(bar.get_x() + bar.get_width()/2., bar.get_height(),
@@ -89,21 +87,21 @@ plt.savefig(plot_output_path, dpi=150, bbox_inches='tight')
 plt.close()
 print(f"柱状图已保存至: {plot_output_path}")
 
-# 第二遍：筛选数据并保存
+# Second pass: filter and save.
 print(f"\n正在筛选并保存数据至: {output_path}")
 filtered_rows = 0
 total_filtered = 0
 
-# 获取要保留的脑区集合（用于快速查找）
+# Create a retained-region set for fast lookup.
 kept_set = set(kept_regions)
 
-# 分块读取并写入
+# Read and write in chunks.
 first_chunk = True
 for chunk in pd.read_csv(input_path, chunksize=chunk_size):
-    # 筛选保留的脑区
+    # Filter to retained regions.
     filtered_chunk = chunk[chunk['mapped_region'].isin(kept_set)]
     
-    # 写入CSV
+    # Write CSV.
     filtered_chunk.to_csv(output_path, mode='w', header=first_chunk, index=False)
     first_chunk = False
     

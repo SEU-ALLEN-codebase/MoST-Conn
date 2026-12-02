@@ -369,8 +369,8 @@ def plot_oof_multiple_r(folder, model_data, seeds):
                title='Positive connection strength')
         ax.set_ylim(len(names)-1 + .4, -.4)
         ax.spines[['top', 'right']].set_visible(False)
-        ax.spines['bottom'].set_linewidth(1.2)  # 横轴线条
-        ax.spines['left'].set_linewidth(1.2)    # 纵轴线条
+        ax.spines['bottom'].set_linewidth(1.2)  # Horizontal-axis line.
+        ax.spines['left'].set_linewidth(1.2)    # Vertical-axis line.
         # Leave room for the rightmost numerical annotation.
         # Set tight limits from displayed observations, not the hidden baseline.
         shown = result.loc[result.variant.isin(plot_variants), 'OOF_observed_predicted_Pearson_r'].to_numpy(float)

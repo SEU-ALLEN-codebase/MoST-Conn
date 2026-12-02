@@ -1,0 +1,435 @@
+{
+  "185": {
+    "counts": {
+      "all": 34040,
+      "connected": 16989,
+      "not_connected": 17051,
+      "marginal": 13151,
+      "salient": 3538,
+      "strong": 300
+    },
+    "mean": 0.02798645786133166,
+    "sd": 0.1828398030776261,
+    "strong_threshold": 0.5765058670942099,
+    "gene_means": {
+      "all": 0.6490694894415646,
+      "connected": 0.6617286061155147,
+      "not_connected": 0.6364564032194229,
+      "marginal": 0.6330851499382147,
+      "salient": 0.7617584798737761,
+      "strong": 0.7376766022186584
+    },
+    "spearman_all": 0.17285983819284523,
+    "spearman_connected": 0.41542812963994674,
+    "pearson_logC_gene": 0.39952871401084794,
+    "gene_high_threshold": 0.817007935161783,
+    "quartiles": [
+      {
+        "n": 4248,
+        "rho": 0.12989736695848098
+      },
+      {
+        "n": 4247,
+        "rho": 0.11405803935539632
+      },
+      {
+        "n": 4247,
+        "rho": 0.12221075061849644
+      },
+      {
+        "n": 4247,
+        "rho": 0.08716327534950513
+      }
+    ],
+    "ontology_raw_values": [
+      0.0,
+      4.0,
+      6.0,
+      8.0,
+      10.0,
+      12.0,
+      14.0,
+      16.0
+    ],
+    "ontology_normalized_values": [
+      0.25,
+      0.375,
+      0.5,
+      0.625,
+      0.75,
+      0.875,
+      1.0
+    ],
+    "spatial_normalization_max_error": 1.1102230246251565e-16,
+    "ontology_normalization_max_error": 0.0
+  },
+  "109": {
+    "counts": {
+      "all": 11772,
+      "connected": 6328,
+      "not_connected": 5444,
+      "marginal": 4836,
+      "salient": 1376,
+      "strong": 116
+    },
+    "mean": 0.039419161890451984,
+    "sd": 0.2276715168284042,
+    "strong_threshold": 0.7224337123756646,
+    "gene_means": {
+      "all": 0.6738911661827724,
+      "connected": 0.6795860633463847,
+      "not_connected": 0.6672715281865677,
+      "marginal": 0.6463547455849368,
+      "salient": 0.793766688059593,
+      "strong": 0.710569796872142
+    },
+    "spearman_all": 0.1725595151914237,
+    "spearman_connected": 0.4760555586179343,
+    "pearson_logC_gene": 0.4489012671976531,
+    "gene_high_threshold": 0.8527106159528589,
+    "quartiles": [
+      {
+        "n": 1582,
+        "rho": 0.13943974470267365
+      },
+      {
+        "n": 1582,
+        "rho": 0.20338480667145065
+      },
+      {
+        "n": 1582,
+        "rho": 0.11208505839199372
+      },
+      {
+        "n": 1582,
+        "rho": 0.013488047017101892
+      }
+    ],
+    "ontology_raw_values": [
+      0.0,
+      4.0,
+      6.0,
+      8.0,
+      10.0,
+      12.0,
+      14.0,
+      16.0
+    ],
+    "ontology_normalized_values": [
+      0.25,
+      0.375,
+      0.5,
+      0.625,
+      0.75,
+      0.875,
+      1.0
+    ],
+    "auc": {
+      "T": 0.5130583688092807,
+      "S": 0.5351687356195851,
+      "O": 0.5084127168615329,
+      "M": 0.5368395226979492
+    },
+    "pearson_lnC": {
+      "T": 0.4489012671976531,
+      "S": 0.4659644724105123,
+      "O": 0.3606133405717187,
+      "M": 0.33648360419256046
+    },
+    "spearman5_all": [
+      [
+        1.0,
+        0.1725595151914237,
+        0.20482589978417,
+        0.13475261817927867,
+        0.16878853602304478
+      ],
+      [
+        0.1725595151914237,
+        1.0,
+        0.3194803763658816,
+        0.7768896437927427,
+        0.4457824848941282
+      ],
+      [
+        0.20482589978417,
+        0.3194803763658816,
+        1.0,
+        0.24745703807711777,
+        0.2081810188686177
+      ],
+      [
+        0.13475261817927867,
+        0.7768896437927427,
+        0.24745703807711777,
+        1.0,
+        0.30055822273873845
+      ],
+      [
+        0.16878853602304478,
+        0.4457824848941282,
+        0.2081810188686177,
+        0.30055822273873845,
+        1.0
+      ]
+    ],
+    "spearman5_connected": [
+      [
+        1.0,
+        0.4760555586179343,
+        0.47782328678749936,
+        0.3888043860218077,
+        0.35430684101805293
+      ],
+      [
+        0.4760555586179343,
+        1.0,
+        0.4152198741064401,
+        0.8034156077667558,
+        0.5120104461424294
+      ],
+      [
+        0.4778232867874993,
+        0.4152198741064401,
+        1.0,
+        0.33961971413123265,
+        0.29751714092198794
+      ],
+      [
+        0.38880438602180767,
+        0.8034156077667558,
+        0.33961971413123265,
+        1.0,
+        0.3683311100997292
+      ],
+      [
+        0.35430684101805293,
+        0.5120104461424294,
+        0.29751714092198794,
+        0.3683311100997292,
+        1.0
+      ]
+    ],
+    "logistic_beta": [
+      0.15123045391568968,
+      -0.020481140090146236,
+      0.0741506605767358,
+      0.0209714385836997,
+      0.10914371130845575
+    ],
+    "ols_beta": [
+      -5.892134745091858,
+      0.6998856991578125,
+      0.9764664418403384,
+      0.058580663306256164,
+      0.3631033510930545
+    ],
+    "logistic_pseudoR2": 0.003625138360995317,
+    "ols_R2": 0.3059019161191493
+  },
+  "cross_validation": {
+    "existence": {
+      "repetitions": [
+        {
+          "seed": 20261010,
+          "intercept": 0.4616541041715627,
+          "T": 0.4965468571623639,
+          "S": 0.5193495971161608,
+          "O": 0.4883761457887271,
+          "M": 0.5307334342497475,
+          "joint": 0.515266389492927
+        },
+        {
+          "seed": 20261011,
+          "intercept": 0.4790502841946178,
+          "T": 0.50139133561717,
+          "S": 0.5223599485765189,
+          "O": 0.492100539709684,
+          "M": 0.5232578101269703,
+          "joint": 0.5158738705830007
+        },
+        {
+          "seed": 20261012,
+          "intercept": 0.4735687162057348,
+          "T": 0.5074775399632716,
+          "S": 0.5194850992893045,
+          "O": 0.49839427892872706,
+          "M": 0.527290175407389,
+          "joint": 0.5203714367689036
+        }
+      ],
+      "mean": {
+        "intercept": 0.47142436819063843,
+        "T": 0.5018052442476019,
+        "S": 0.5203982149939947,
+        "O": 0.49295698814237937,
+        "M": 0.5270938065947023,
+        "joint": 0.5171705656149438
+      }
+    },
+    "strength": {
+      "repetitions": [
+        {
+          "seed": 20261010,
+          "intercept": -0.1148058884661351,
+          "T": 0.4382619839901048,
+          "S": 0.4564782806556115,
+          "O": 0.3428366143922583,
+          "M": 0.31930302873287664,
+          "joint": 0.5445560312650443
+        },
+        {
+          "seed": 20261011,
+          "intercept": -0.11173838360206557,
+          "T": 0.4357763180769551,
+          "S": 0.4528879835750139,
+          "O": 0.3413626785251856,
+          "M": 0.3189487966681124,
+          "joint": 0.5399717279397508
+        },
+        {
+          "seed": 20261012,
+          "intercept": -0.12464901467103222,
+          "T": 0.4436781478243183,
+          "S": 0.4578059253592552,
+          "O": 0.3455863837581081,
+          "M": 0.32612567007530713,
+          "joint": 0.5480857876286259
+        }
+      ],
+      "mean": {
+        "intercept": -0.11706442891307763,
+        "T": 0.43923881663045944,
+        "S": 0.4557240631966269,
+        "O": 0.343261892225184,
+        "M": 0.3214591651587654,
+        "joint": 0.5442045156111402
+      }
+    }
+  },
+  "inventory": [
+    {
+      "file": "results/connectivity/matrix/connectivity_bilateral_sum_filtered_1_109x109.csv",
+      "shape": [
+        109,
+        109
+      ]
+    },
+    {
+      "file": "results/connectivity/matrix/connectivity_bilateral_sum_filtered_1_185x185.csv",
+      "shape": [
+        185,
+        185
+      ]
+    },
+    {
+      "file": "results/connectivity/matrix/connectivity_bilateral_sum_filtered_1_203x203.csv",
+      "shape": [
+        203,
+        203
+      ]
+    },
+    {
+      "file": "results/morphological/matrix/region_pearson_corr_zscore_109x109.csv",
+      "shape": [
+        109,
+        109
+      ]
+    },
+    {
+      "file": "results/ontological/matrix/topological_similarity_109x109.csv",
+      "shape": [
+        109,
+        109
+      ]
+    },
+    {
+      "file": "results/ontological/matrix/topological_similarity_109x109_normalized_diagonalmax.csv",
+      "shape": [
+        109,
+        109
+      ]
+    },
+    {
+      "file": "results/ontological/matrix/topological_similarity_185x185.csv",
+      "shape": [
+        185,
+        185
+      ]
+    },
+    {
+      "file": "results/ontological/matrix/topological_similarity_185x185_normalized_diagonalmax.csv",
+      "shape": [
+        185,
+        185
+      ]
+    },
+    {
+      "file": "results/spatial/matrix/spatial_closeness_full_regions_109x109_inverse_normalized_diagonalmax.csv",
+      "shape": [
+        109,
+        109
+      ]
+    },
+    {
+      "file": "results/spatial/matrix/spatial_closeness_full_regions_185x185_inverse_normalized_diagonalmax.csv",
+      "shape": [
+        185,
+        185
+      ]
+    },
+    {
+      "file": "results/spatial/matrix/spatial_distance_full_regions_109x109.csv",
+      "shape": [
+        109,
+        109
+      ]
+    },
+    {
+      "file": "results/spatial/matrix/spatial_distance_full_regions_185x185.csv",
+      "shape": [
+        185,
+        185
+      ]
+    },
+    {
+      "file": "results/transcriptomic/matrix/brain_region_correlation_1_109x109.csv",
+      "shape": [
+        109,
+        109
+      ]
+    },
+    {
+      "file": "results/transcriptomic/matrix/brain_region_correlation_1_185x185.csv",
+      "shape": [
+        185,
+        185
+      ]
+    },
+    {
+      "file": "results/transcriptomic/matrix/brain_region_correlation_1_203x203.csv",
+      "shape": [
+        203,
+        203
+      ]
+    }
+  ],
+  "subset_max_errors": {
+    "results/connectivity/matrix/connectivity_bilateral_sum_filtered_1_109x109.csv": 0.0,
+    "results/ontological/matrix/topological_similarity_109x109.csv": 0.0,
+    "results/ontological/matrix/topological_similarity_109x109_normalized_diagonalmax.csv": 0.0,
+    "results/spatial/matrix/spatial_closeness_full_regions_109x109_inverse_normalized_diagonalmax.csv": 2.220446049250313e-16,
+    "results/spatial/matrix/spatial_distance_full_regions_109x109.csv": 8.881784197001252e-16,
+    "results/transcriptomic/matrix/brain_region_correlation_1_109x109.csv": 0.0
+  },
+  "environment": {
+    "python": "3.10.10",
+    "numpy": "2.2.6",
+    "pandas": "2.3.3",
+    "scipy": "1.15.3",
+    "statsmodels": "0.14.6",
+    "scikit-learn": "1.7.2",
+    "threadpoolctl": "3.6.0"
+  },
+  "scope": "Matrix-level audit and original CV functions; no raw-data, atlas, bootstrap or full figure-pipeline rerun. 109-region strength-category thresholds above are diagnostic only; Fig. 5 uses the 185-region threshold."
+}

@@ -1,10 +1,9 @@
-"""按五种连接强度条件展示基因相似性分布，输出小提琴图和统计 CSV。
-
-依赖：numpy、pandas、matplotlib。直接运行，无命令行参数。
-输入为首行、首列含脑区标签的方阵；按标签对齐，禁止静默丢弃脑区。
-mean 和 SD 始终基于原始连接矩阵全部元素（含零、对角线、上下三角）。
-分组默认排除对角线，保留 i→j 与 j→i；Connected 包含后三组；Marginal、Salient、Strong 互斥。
-基因相似性直接取输入矩阵数值的算术平均，不做变换或连接强度加权。
+"""Show gene-similarity distributions under five connectivity conditions; output violin plot and
+CSV. Requires numpy, pandas, matplotlib; no command-line arguments. Align square region-labeled
+matrices without dropping regions. Mean/SD use all raw connectivity entries including zeros,
+diagonals and both triangles. Groups exclude diagonal by default and retain both directions;
+Connected includes mutually exclusive Marginal, Salient and Strong. Gene means are arithmetic,
+untransformed and unweighted.
 """
 
 from pathlib import Path
@@ -21,8 +20,8 @@ plt.rcParams.update({"mathtext.fontset": "dejavusans"})
 
 
 def read_matrix(path):
-    """严格检查标签和数值，并将列顺序对齐到行顺序。"""
-    # 先按原始表读取，避免 pandas 自动修改重复列名而掩盖问题。
+    """Validate labels and values strictly; align columns to rows."""
+    # Read the raw table first so pandas cannot conceal duplicate columns by renaming.
     raw = pd.read_csv(path, header=None, dtype=str, keep_default_na=False,
                       encoding="utf-8-sig")
     labels = raw.iloc[1:, 0].str.strip().tolist()
@@ -41,7 +40,7 @@ def read_matrix(path):
 
 
 def summarize(connectivity, similarity, include_diagonal=False, ddof=0):
-    """阈值统计与脑区对筛选相互独立；空组平均值为 NaN。"""
+    """Threshold statistics are independent of pair selection; empty-group means are NaN."""
     if set(connectivity.index) != set(similarity.index):
         raise ValueError("两个矩阵的脑区集合不一致，无法逐位置比较")
     similarity = similarity.loc[connectivity.index, connectivity.columns]
@@ -90,7 +89,7 @@ def plot_results(summary, distributions, output_path):
         box_colors[index] = tuple(0.9 * channel + 0.1 for channel in to_rgb(colors[index]))
     for i, (value, samples) in enumerate(zip(values, distributions)):
         if samples.size:
-            # 单个值或常数分布无法估计密度，改用短横线表示。
+            # Use a short line for single or constant values whose density cannot be estimated.
             if samples.size >= 2 and np.ptp(samples) > 0:
                 violin = ax.violinplot(samples, positions=[i], widths=0.75,
                                        showmeans=False, showmedians=False,
@@ -103,7 +102,7 @@ def plot_results(summary, distributions, output_path):
                 body.set_alpha(0.9 if i in (3, 4) else 1.0)
             else:
                 ax.hlines(value, i - 0.25, i + 0.25, color=edge_colors[i], linewidth=27 if i == 0 else 3)
-            # 黑点为算术平均值；顶部文字给出均值，避免遮挡分布。
+            # Black points mark arithmetic means; labels above avoid obscuring distributions.
             # Overlay quartiles, median and 1.5-IQR whiskers; omit outlier markers.
             ax.boxplot(samples, positions=[i], widths=0.15,
                        patch_artist=True, showfliers=False, manage_ticks=False,
@@ -143,12 +142,12 @@ def plot_results(summary, distributions, output_path):
 
 
 def main():
-    # 所有完整路径均在这里配置；不使用 parser。
+    # Configure all full paths here; no parser.
     connectivity_path = Path("/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/connectivity/connectivity_bilateral_sum_filtered_1_185x185.csv")
     gene_similarity_path = Path("/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/genetic/brain_region_correlation_1_185x185.csv")
     output_dir = Path("/home/csy/TranscriptomicConnectome/pics/Zhuang-ABCA")
-    include_diagonal = False  # 改为 True，五组均包含满足条件的自身连接。
-    ddof = 0  # 总体 SD；若需要样本 SD 可改为 1。阈值始终使用整个矩阵。
+    include_diagonal = False  # True includes qualifying self-connections in all five groups.
+    ddof = 0  # Population SD; use 1 for sample SD if needed. Thresholds always use the full matrix.
 
     connectivity = read_matrix(connectivity_path)
     similarity = read_matrix(gene_similarity_path)

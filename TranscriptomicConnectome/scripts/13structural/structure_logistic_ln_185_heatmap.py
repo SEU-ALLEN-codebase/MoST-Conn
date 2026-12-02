@@ -403,14 +403,14 @@ def run(connectivity_path, gene_path, config_path, tree_path, mapping_path, outp
 
 
 def main():
-    # Linux绝对路径集中配置；只输出600 DPI PNG。模型为单变量、无正则化Logistic。
+    # Configure full Linux paths directly; output only a 600 DPI PNG. Use univariable, not multivariable, logistic models.
     connectivity_path = Path('/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/connectivity/connectivity_bilateral_sum_filtered_1_185x185.csv')
     gene_path = Path('/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/genetic/brain_region_correlation_1_185x185.csv')
     config_path = Path('/home/csy/TranscriptomicConnectome/project/pylib-main/anatomy/anatomy_config.py')
     tree_path = Path('/home/csy/TranscriptomicConnectome/project/pylib-main/anatomy/resources/tree.json')
     output_dir = Path('/home/csy/TranscriptomicConnectome/pics/Zhuang-ABCA/logistic_ln_compact/structures_185')
     mapping_path = None
-    # 无解剖文件时将config_path和tree_path都设为None，显式配置随附分组表：
+    # Without anatomy files, config_path and tree_path may be None; supply both for formal analysis.
     # mapping_path = Path('/home/csy/TranscriptomicConnectome/scripts/13structural/region_mapping.csv')
     run(connectivity_path, gene_path, config_path, tree_path, mapping_path, output_dir)
 

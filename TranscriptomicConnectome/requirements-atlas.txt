@@ -1,0 +1,5 @@
+# Install after requirements.txt for scripts/13structural/2D_package/.
+# pynrrd provides `nrrd`; its original version was not supplied.
+pynrrd
+# Observed locally; complete atlas rendering was not rerun.
+scikit-image==0.25.2

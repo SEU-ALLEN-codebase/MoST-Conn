@@ -1,10 +1,8 @@
-"""连接强度四档热图。直接运行；所有完整路径和绘图参数在 main() 中配置。
-
-依赖：numpy pandas scipy matplotlib seaborn。
-排序与 generate_heatmap_2_positioned.py 的 main 流程一致：
-DEV_ORDER 发育顺序 + 相关系数矩阵各大区内部的 average-linkage 聚类。
-分类阈值沿用原始矩阵全部元素；热图隐藏对角线，类别计数及占比排除对角线。
-保留非对角线零值和上下三角，不归一化或变换。
+"""Standalone connectivity-category plot; configure paths and plotting in main(). Requires numpy,
+pandas, scipy, matplotlib, seaborn. Match the main heatmap: DEV_ORDER anatomy order and within-
+structure average-linkage clustering based on gene correlation. Calculate thresholds over all
+raw entries; hide diagonals in the plot and exclude them from counts and percentages. Categorize
+raw off-diagonal values without normalization or nonlinear transformation.
 """
 
 import ast
@@ -50,7 +48,7 @@ def read_matrix(path):
 
 
 def load_anatomy(tree_path, config_path):
-    """只读取原参考库的分类数据，避免引入不必要的图像处理依赖。"""
+    """Read reference grouping data only, avoiding unnecessary imaging dependencies."""
     tree = json.loads(Path(tree_path).read_text(encoding="utf-8"))
     anatomy = {region['acronym']: region for region in tree}
     config = ast.parse(Path(config_path).read_text(encoding="utf-8-sig"))
@@ -104,7 +102,7 @@ def plot_distribution(connectivity, regions, categories, output_path,
     values = connectivity.to_numpy(dtype=float)
     if (values < 0).any():
         raise ValueError("连接强度包含负值；当前四档规则仅适用于非负连接强度")
-    # 分类阈值保持原算法，仍由整个原始矩阵计算。
+    # Preserve the original threshold algorithm using the complete raw matrix.
     mean = float(np.mean(values))
     sd = float(np.std(values, ddof=0))
     ordered = connectivity.loc[regions, regions]
@@ -208,7 +206,7 @@ def plot_distribution(connectivity, regions, categories, output_path,
 
 
 def main():
-    # ===== 路径配置区 =====
+    # Path configuration.
     connectivity_matrix_path = '/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/connectivity/connectivity_bilateral_sum_filtered_1_185x185.csv'
     correlation_matrix_path = '/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/genetic/brain_region_correlation_1_185x185.csv'
     anatomy_tree_path = '/home/csy/TranscriptomicConnectome/project/pylib-main/anatomy/resources/tree.json'
@@ -218,7 +216,7 @@ def main():
     figsize = (22, 16)
     label_fontsize = 32
     dpi = 300
-    show = False  # True：保存后同时弹出图片窗口
+    show = False  # True: show the image window after saving.
 
     connectivity = read_matrix(connectivity_matrix_path)
     correlation = read_matrix(correlation_matrix_path)

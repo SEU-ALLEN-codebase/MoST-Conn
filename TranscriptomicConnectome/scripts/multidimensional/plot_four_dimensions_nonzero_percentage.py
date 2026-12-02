@@ -1,13 +1,11 @@
-"""基因、空间、ontology及形态学四个维度分箱内非零连接的百分比及按每个分箱样本量 n 加权的线性拟合。
-
-依赖：numpy、pandas、matplotlib。直接运行即可，路径在 main() 中配置。
-排除对角线，保留两个方向：A→B 和 B→A 分别作为一条脑区对记录。
-百分比 = 区间内 connection != 0 的记录数 / 区间内全部记录数 * 100。
-空间与拓扑维度使用185个脑区；形态学使用按名称提取的109脑区子矩阵。
-形态学先按 (x+1)/2 从[-1,1]归一化到[0,1]。
-十个等宽分箱左闭右开，最后一箱包含右端点；空箱不参与拟合。
-误差棒为逐一删除脑区 jackknife 的 +/- 1 SE，散点间不连线，另输出 PDF。
-输出一张四维度600 DPI PNG和一张预览PNG、四个分箱统计CSV及一个拟合参数CSV。
+"""Plot binned nonzero percentages for gene, spatial, ontology and morphology with count-weighted
+linear fits. Requires numpy, pandas, matplotlib; configure main() paths and run directly.
+Exclude diagonals and count reciprocal directions separately. Percentage = 100 *
+count(connection != 0 in bin) / count(all bin entries). Spatial/ontology use 185 regions;
+morphology uses a label-matched 109-region submatrix. Rescale morphology by (x+1)/2. Ten equal
+bins are left-closed/right-open except the final endpoint; omit empty bins from fitting. Errors
+are +/- 1 delete-one-region jackknife SE; do not connect points. Output PDF, a four-dimensional
+600 DPI PNG, preview PNG, four bin CSVs and one fit CSV.
 """
 from pathlib import Path
 
@@ -74,7 +72,7 @@ def fit_bins(table):
         x = valid.midpoint.to_numpy()
         y = valid.nonzero_percentage.to_numpy()
         weights = valid.n_total_pairs.to_numpy(dtype=float)
-        # polyfit 的 w 乘于残差，故 sqrt(n) 对应最小化 sum(n * residual**2)。
+        # polyfit multiplies residuals by w; sqrt(n) minimizes sum(n * residual**2).
         slope, intercept = np.polyfit(x, y, 1, w=np.sqrt(weights))
         residual = np.sum(weights * (y - (slope * x + intercept)) ** 2)
         total = np.sum(weights * (y - np.average(y, weights=weights)) ** 2)
@@ -191,7 +189,7 @@ def draw_plot(panels, destination):
 
 
 def main():
-    # 修改此目录即可切换输入位置；输出默认保存在本脚本旁边。
+    # Change this directory to switch inputs; outputs default to the script directory.
     data = Path('/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA')
     output = Path('/home/csy/TranscriptomicConnectome/pics/Zhuang-ABCA/multidimensional') / 'four_dimensions_percentage_600dpi'
     specs = [

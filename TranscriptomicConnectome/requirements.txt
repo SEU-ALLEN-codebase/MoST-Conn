@@ -1,0 +1,11 @@
+# Core analysis and plotting: observed Python 3.10.10 audit environment.
+# Not the original study lockfile; fresh installation was not tested.
+numpy==2.2.6
+pandas==2.3.3
+scipy==1.15.3
+matplotlib==3.10.8
+seaborn==0.13.2
+statsmodels==0.14.6
+scikit-learn==1.7.2
+adjustText==1.1.1
+threadpoolctl==3.6.0

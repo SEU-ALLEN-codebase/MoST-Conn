@@ -1,8 +1,7 @@
-"""输出一张非零连接 ln 强度小提琴图，包含强连接散点和连接密度条。
-
-基因脚本复用本文件的读取、筛选及绘图函数，请将两个脚本放在同一目录。
-强连接严格定义为 C > mean(C) + 3*std(C, ddof=0)，阈值基于完整连接矩阵。
-非对称连接按有向矩阵元素计数，不将两个方向合并。
+"""Plot nonzero log-connectivity violins with strong-connection points and density bars. Keep the
+gene script alongside this file to reuse its loading, filtering and plotting functions. Strong
+connections satisfy C > mean(C) + 3*std(C, ddof=0), calculated over the full matrix. Count
+directed entries separately without merging reciprocal directions.
 """
 import ast
 import json
@@ -17,7 +16,7 @@ import pandas as pd
 
 VERSIONS = ('all', 'positive', 'strong')
 
-# 组图使用的统一字号（单位：pt）。
+# Unified figure font sizes in points.
 TITLE_FONT_SIZE = 52
 LABEL_FONT_SIZE = 44
 TICK_FONT_SIZE = 35
@@ -41,7 +40,7 @@ def read_matrix(path):
 
 
 def load_groups(labels, anatomy_config_path, anatomy_tree_path):
-    # 只读配置中的字面量和树，不导入无关的影像处理依赖。
+    # Read only configuration literals and the tree, avoiding unrelated imaging dependencies.
     config = ast.parse(anatomy_config_path.read_text(encoding='utf-8-sig'))
     categories = next(ast.literal_eval(node.value) for node in config.body
                       if isinstance(node, ast.Assign)
@@ -60,7 +59,7 @@ def collect(conn, values, groups, gene=False):
     threshold = float(conn.to_numpy().mean() + 3 * conn.to_numpy().std(ddof=0))
     distributions = {v: {} for v in VERSIONS}
     records = []
-    # ALL 汇总完整矩阵的非对角线元素，包括跨大区连接；不进入小提琴图。
+    # ALL summarizes all off-diagonal entries, including inter-structure connections; exclude it from the violin plot.
     for category, members in list(groups.items()) + [('ALL', conn.index.tolist())]:
         c = conn.loc[members, members].to_numpy()
         y = values.loc[members, members].to_numpy()
@@ -257,13 +256,13 @@ def save_outputs(conn, values, groups, output_dir, gene=False, png_dpi=600, over
 
 
 def main():
-    # 直接修改下列绝对路径，无需命令行参数或根目录变量。
+    # Edit absolute paths directly; no command-line arguments or root-directory variable are required.
     connectivity_path = Path('/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/connectivity/connectivity_bilateral_sum_filtered_1_185x185.csv')
     anatomy_config_path = Path('/home/csy/TranscriptomicConnectome/project/pylib-main/anatomy/anatomy_config.py')
     anatomy_tree_path = Path('/home/csy/TranscriptomicConnectome/project/pylib-main/anatomy/resources/tree.json')
     output_dir = Path('/home/csy/TranscriptomicConnectome/pics/Zhuang-ABCA/connectivity/13')
-    png_dpi = 600       # 单图 10800 × 5400 像素
-    overview_dpi = 300  # 三联图 5400 × 7200 像素
+    png_dpi = 600       # Single panel: 10800 x 5400 pixels.
+    overview_dpi = 300  # Three-panel overview: 5400 x 7200 pixels.
     conn = read_matrix(connectivity_path)
     groups = load_groups(conn.index, anatomy_config_path, anatomy_tree_path)
     save_outputs(conn, conn, groups, output_dir, png_dpi=png_dpi, overview_dpi=overview_dpi)

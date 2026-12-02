@@ -1,6 +1,6 @@
-"""Spearman 分箱分析；保留原始路径配置。直接运行 main()。
-CI: 1000 次脑区对 cluster bootstrap 的 percentile 95% CI。
-同一无序脑区对的两个方向共同抽样；仍不消除共享脑区的依赖。
+"""Binned Spearman analysis preserving paths; run main() directly. Percentile 95% CIs use 1,000
+region-pair cluster bootstrap resamples. Resample both directions of each unordered pair
+together; shared-region dependence remains.
 """
 from pathlib import Path
 import numpy as np
@@ -33,7 +33,7 @@ def interval(group, rng):
     order = np.argsort(inv, kind='stable')
     sizes = np.bincount(inv)
     offsets = np.r_[0, np.cumsum(sizes)[:-1]]
-    # 每个无序脑区对最多两个方向，固定两列后移除缺失的第二方向。
+    # Each unordered pair has at most two directions; use two columns then remove missing second directions.
     units = np.full((len(sizes), 2), -1, dtype=int)
     units[:,0] = order[offsets]
     both = sizes == 2

@@ -451,7 +451,7 @@ The 2D version compares coronal, sagittal and horizontal planes and chooses a co
 ''',encoding='utf-8')
 
 def main():
-    # 与现有脚本一致：在 main() 中直接修改完整 Linux 路径。
+    # As in the existing scripts, edit full Linux paths directly in main().
     connectivity_path = Path('/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/connectivity/connectivity_bilateral_sum_filtered_1_185x185.csv')
     gene_path = Path('/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/genetic/brain_region_correlation_1_185x185.csv')
     config_path = Path('/home/csy/TranscriptomicConnectome/pylib-main/anatomy/anatomy_config.py')
@@ -459,7 +459,7 @@ def main():
     spatial_distance_path = Path('/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/spatial/spatial_distance_full_regions_185x185.csv')
     spatial_closeness_path = Path('/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/spatial/spatial_closeness_full_regions_185x185_inverse_normalized_diagonalmax.csv')
     ontology_path = Path('/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/ontological/topological_similarity_185x185_normalized_diagonalmax.csv')
-    # 新增图谱目录：将已提供的两个 50 μm NRRD 文件放在以下位置。
+    # Atlas directory: place the two supplied 50 um NRRD files here.
     annotation_path = Path('/home/csy/TranscriptomicConnectome/project/scripts/draw_pics/2D_package/atlas/annotation_50.nrrd')
     template_path = Path('/home/csy/TranscriptomicConnectome/project/scripts/draw_pics/2D_package/atlas/average_template_50.nrrd')
     output_dir = Path('/home/csy/TranscriptomicConnectome/pics/Zhuang-ABCA/representative_strong_projections_IA_fixed')

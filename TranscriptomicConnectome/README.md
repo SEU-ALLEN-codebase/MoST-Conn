@@ -1,141 +1,133 @@
-## 连接矩阵
-数据来源：Oh, S., Harris, J., Ng, L. et al. A mesoscale connectome of the mouse brain. Nature 508, 207–214 (2014).(https://doi.org/10.1038/nature13186)
+# MoST-Conn: multimodal attributes and the mouse connectome
 
-1. 合并同侧（data/matrix/oh_etal_2014_connectome_ipsi.csv）、对侧（data/matrix/oh_etal_2014_connectome_contra.csv）矩阵并取平均值，得到全脑连接矩阵。
-生成：connectivity_bilateral_sum.csv
-使用脚本：scripts/connectivity/combine_matrix.py
+Analysis code accompanying **“Multimodal brain attributes selectively align with connectivity strength rather than connection presence”**, by Shuyan Chen and Yufeng Liu.
 
-5. 得到与基因相似性矩阵脑区数量一致的 185x185 连接矩阵。
-生成：results/connectivity/matrix/connectivity_bilateral_sum_filtered_1_185x185.csv
-使用脚本：scripts/connectivity/filter_connectivity.py
+The analyses compare directed mesoscale connectivity with transcriptomic similarity, spatial closeness, ontological similarity and morphological similarity. They distinguish binary connection presence from the strength of existing connections, using 185 regions for transcriptomic analyses and a common 109-region subset for analyses involving morphology.
 
-9. 得到与形态学相似性矩阵脑区数量一致的 109x109 连接矩阵。
-生成：results/connectivity/matrix/connectivity_bilateral_sum_filtered_1_109x109.csv
-使用脚本：scripts/connectivity/filter_matrix_by_morphological_region.py
+This submission copy preserves the calculations, executable statements, parameter defaults and filenames of the current author-supplied source. The updated four_similarity_logistic_ln_109_lollipop.py is included byte-for-byte. Chinese comments and docstrings have been translated into English. Runtime messages, data labels and path strings remain unchanged. These are research scripts with individually configured paths, rather than an installed Python package or a one-command workflow.
 
+## Repository contents
 
-## 基因相似性矩阵
-数据来源：Zhang, M., Pan, X., Jung, W. et al. Molecularly defined and spatially resolved cell atlas of the whole mouse brain. Nature 624, 343–354 (2023). (https://doi.org/10.1038/s41586-023-06808-9)
+```text
+README.md
+requirements.txt                  Core matrix-analysis and plotting dependencies
+requirements-preprocessing.txt    Additional raw-data preprocessing dependencies
+requirements-atlas.txt            Additional anatomical rendering dependencies
+requirements-optional.txt         Optional distance correlation
+scripts/
+  connectivity/                   Bilateral averaging and region filtering
+  transcriptomic/                 Cell mapping, filtering and regional expression
+  spatial/                        Symmetric mean nearest-region distances
+  ontological/                    Anatomical-tree similarity
+  morphological/                  Reconstruction selection and feature processing
+  13structural/                   Within-structure and structural/regional analyses
+    2D_package/atlas/             Supplied 50-um annotation and template NRRDs
+  multidimensional/               Binning, multivariable models and prediction
+results/<modality>/matrix/         Supplied processed CSV matrices
+tools/validate_submission.py      Independent matrix and CV audit
+docs/WORKFLOW.md                  Processing order and figure-to-script map
+docs/DEPENDENCIES.md              Python and external dependency details
+docs/SCRIPT_INDEX.md              Complete script inventory and path locations
+docs/MANUSCRIPT_CODE_AUDIT.md      Manuscript comparison and remaining limitations
+validation/                      Audit outputs and preservation checks
+```
 
-2. 处理空间转录组数据，将其映射到连接矩阵的脑区划分中：
-(1) 将 ccf_coordinates_1.csv 中的parcellation_index根据 parcellation_to_parcellation_term_membership.csv 映射为parcellation_term_name，使用substructure层级。
-生成：data/transcriptomic_data/Zhuang-ABCA/ccf_coordinates_1_with_name.csv
-使用脚本：scripts/map/parcellation_index_to_name.py
+The 203-region connectivity/transcriptomic matrices are retained as intermediate artifacts; they are not the manuscript's 185- or 109-region analysis sets. All supplied CSV and NRRD files are preserved byte-for-byte.
 
-(2) 将 parcellation_term_name 列加入 Zhuang-ABCA-log2-with-parcellation.h5ad 的obs，并删去无法配准到CCF的细胞（即csv文件中没有的细胞）。
-生成：data/transcriptomic_data/Zhuang-ABCA/Zhuang-ABCA-1-log2-with-parcellation.h5ad
-使用脚本：scripts/map/add_parcellation_to_h5ad.py
+## Installation
 
-(3) 将 parcellation_term_name 映射为全脑连接矩阵的脑区。
-生成：data/transcriptomic_data/Zhuang-ABCA/Zhuang-ABCA-1-log2-with-parcellation-213regions.h5ad
-使用脚本：scripts/map/map_h5ad_Zhuang_ABCA_to_213.py
+Create an isolated Python environment and install the core requirements:
 
-3. 删去空转数据中细胞数量过少的脑区，此处筛选掉细胞数占比小于0.05%的脑区。
-生成：data/transcriptomic_data/Zhuang-ABCA/Zhuang-ABCA-1-log2-parcellation_mapped_0.05%.h5ad，
-使用脚本：scripts/filter/brain_region_cell_counts_filter.py
+```bash
+python -m venv .venv
+# Linux/macOS:
+source .venv/bin/activate
+# Windows PowerShell alternative:
+# .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
 
-4. 得到 185x185 脑区基因相似性矩阵。此处先将每个脑区中所有细胞的基因取均值，作为该脑区的基因表达水平，再计算脑区之间的Pearson相关系数。
-生成：data/matrix/Zhuang-ABCA/genetic/brain_region_correlation_1_185x185.csv
-使用脚本：scripts/get_region_matrix.py
+Core pins record the existing **Python 3.10.10** Windows environment used for this submission audit. They are not a recovered environment lockfile from the original study, and a fresh installation has not been tested. Transitive dependencies are not locked. See [dependency details](docs/DEPENDENCIES.md).
 
-10. 得到与形态学相似性矩阵脑区数量一致的 109x109 基因相似性矩阵。
-生成：data/matrix/Zhuang-ABCA/genetic/brain_region_correlation_1_109x109.csv
-使用脚本：scripts/filter/filter_matrix_by_morphological_region.py
+Install additional requirements for the corresponding workflows:
 
+```bash
+python -m pip install -r requirements-preprocessing.txt  # H5AD and atlas-distance preprocessing
+python -m pip install -r requirements-atlas.txt          # Representative projection rendering
+python -m pip install -r requirements-optional.txt       # Optional --dcor analysis
+```
 
+`anatomy`, `file_io` and morphology `config` are external project modules, not similarly named PyPI packages. Obtain SEU-ALLEN pylib and the original BrainParcellation morphology-processing resources separately. The latter's exact source revision and feature configuration are absent from the supplied materials. See [external dependencies](docs/DEPENDENCIES.md#external-projects-and-resources).
 
-## 空间接近度矩阵
-6. 得到 185x185 脑区空间接近度矩阵：
-(1) 计算脑区空间距离矩阵，此处使用EDT计算两脑区之间的对称平均最近距离。
-对称平均最近距离：区域 A 中每个体素到区域 B 最近体素距离的平均值，与区域 B 中每个体素到区域 A 最近体素距离的平均值，两者取算术平均。
-生成：data/matrix/Zhuang-ABCA/spatial/spatial_distance_full_regions_185x185.csv
-使用脚本：scripts/compute_region_distance_matrix_full_regions.py
+## Start with the supplied matrices
 
-(2) 反向、归一化得到脑区空间接近度矩阵。
-生成：data/matrix/Zhuang-ABCA/spatial/spatial_closeness_full_regions_185x185_inverse_normalized_diagonalmax.csv
-使用脚本：scripts/process_matrix.py
+Run the numerical audit from the repository root:
 
-11. 得到与形态学相似性矩阵脑区数量一致的 109x109 空间接近度矩阵和距离矩阵。
-生成：data/matrix/Zhuang-ABCA/spatial/spatial_closeness_full_regions_109x109_inverse_normalized_diagonalmax.csv，data/matrix/Zhuang-ABCA/spatial/spatial_distance_full_regions_109x109.csv
-使用脚本：scripts/filter/filter_matrix_by_morphological_region.py
+```bash
+python tools/validate_submission.py --output validation/numerical_audit.json
+```
 
-## ontology 相似性矩阵
-7. 得到 185x185 脑区 ontology 相似性矩阵：
-(1) 计算脑区 ontology 相似性矩阵，此处 ontology similarity = dist_to_root_A + dist_to_root_B - tree_distance(A, B)。
-生成：data/matrix/Zhuang-ABCA/topological/topological_similarity_185x185.csv
-使用脚本：scripts/topological_similarity.py
+This checks labels, dimensions and finite values; verifies 109-region subsets; reproduces key manuscript counts, correlations and full-model coefficients; and executes the original CV solver/split functions for six model specifications. It requires neither cell-level data nor anatomical hierarchy files. It does not rerun all bootstrap analyses or generate all manuscript figures.
 
-(2) 归一化得到脑区 ontology 相似性矩阵。
-生成：data/matrix/Zhuang-ABCA/topological/topological_similarity_185x185_normalized_diagonalmax.csv
-使用脚本：scripts/process_matrix.py
+An existing command-line figure entry point accepts the included data directly:
 
-12. 得到与形态学相似性矩阵脑区数量一致的 109x109 ontology 相似性矩阵。
-生成：data/matrix/Zhuang-ABCA/topological/topological_similarity_109x109.csv，data/matrix/Zhuang-ABCA/topological/topological_similarity_109x109_normalized_diagonalmax.csv
-使用脚本：scripts/filter/filter_matrix_by_morphological_region.py
+```bash
+python scripts/plot_density_robust_huber.py --connectivity results/connectivity/matrix/connectivity_bilateral_sum_filtered_1_185x185.csv --correlation results/transcriptomic/matrix/brain_region_correlation_1_185x185.csv --output generated/figure2c
+```
 
-## 细胞形态学相似性矩阵
-8. 得到 109x109 脑区细胞形态学相似性矩阵：
-(1) 按照 filtered_101k.csv 将 179k（179568）个SWC文件中的101k（101136）个复制到新文件夹中。
-生成：data/dendritic_morphology/SEU-ALLEN_auto_dendrities_v2_filtered_101k
-使用脚本：scripts/filter/filter_179k_to_101k.py
+It produces `13_density_robust_huber_ln.png` and `.pdf`, using 16,989 connected directed off-diagonal pairs, natural-log connectivity and Huber regression with tuning constant 1.345.
 
-(2) 使用 resample_swc.py 中的 resample_sort_swc 函数对 101k 个SWC文件进行重采样和排序：
-此处由于系统缺乏 libqt6printsupport6 库（没有sudo权限，无法下载）导致Vaa3D运行时报错（Vaa3D 退出码 = 1 → check_output 抛异常），因此将 check_output 替换为 run ，使程序运行。
-生成：data/dendritic_morphology/SEU-ALLEN_auto_dendrities_v2_filtered_101k_resampled
-使用脚本：BrainParcellation-main/microenviron/resample_swc.py
+## Configure other scripts
 
-(3) 使用 calc_global_features_from_folder 函数计算 features。存在少量（57个）SWC文件处理失败，疑似为缺少节点。
-生成：data/dendritic_morphology/global_features_101k.csv
-使用脚本：BrainParcellation-main/microenviron/get_global_features.py 
+Most scripts use absolute Linux paths beginning with `/home/csy/TranscriptomicConnectome/`. These defaults are preserved. Before executing an entry point, edit its input, output and external-library path assignments for your environment. Some preprocessing scripts execute at import time; run them after configuration rather than importing them for inspection. Use separate output directories for new runs to avoid overwriting prior outputs.
 
-(4) 新增脚本对57个失败SWC进行修复,修改后重跑 get_global_features.py，得到CSV文件形状：(101136, 23)
-生成：data/dendritic_morphology/global_features_101k.csv
-使用脚本：BrainParcellation-main/microenviron/reprocess_failed_swc.py
+The historical layout differs from the submission layout:
 
-(5) 得到补充了脑区信息的特征数据。
-生成：data/dendritic_morphology/preprocessed_features_101k.csv
-使用脚本：BrainParcellation-main/microenviron/preprocess.py
+| Historical matrix directory | Included directory |
+| --- | --- |
+| `data/matrix/Zhuang-ABCA/connectivity/` | `results/connectivity/matrix/` |
+| `data/matrix/Zhuang-ABCA/genetic/` | `results/transcriptomic/matrix/` |
+| `data/matrix/Zhuang-ABCA/spatial/` | `results/spatial/matrix/` |
+| `data/matrix/Zhuang-ABCA/topological/` | `results/ontological/matrix/` |
+| `data/matrix/Zhuang-ABCA/morphology/` | `results/morphological/matrix/` |
 
-(6) 将数据映射到连接矩阵所划分的脑区:
-生成：data/dendritic_morphology/preprocessed_features_101k_mapped.csv
-使用脚本：scripts/map/map_r316_to_connectivity.py
+For scripts using `ROOT` and `FILES`, update both. For example, set `ROOT = Path('/your/checkout/results')` and the transcriptomic entry to `transcriptomic/matrix/brain_region_correlation_1_109x109.csv`. Changing only ROOT leaves old subdirectories unresolved. Earlier scripts sometimes use `matrix/Zhuang-ABCA/` instead; inspect each assignment. The [script index](docs/SCRIPT_INDEX.md) lists path-bearing source lines.
 
-(7) 删去细胞数量过少的脑区：
-生成：data/dendritic_morphology/preprocessed_features_101k_mapped_filtered.csv
-使用脚本：scripts/filter/morphology_regions_filter_by_counts.py
+For adjusted relationships and stability, configure full logistic and OLS scripts to write to `scripts/multidimensional/logistic_results/` and `scripts/multidimensional/ols_results/`, respectively, or update the consumer's HERE-relative paths consistently. It verifies the prior runs' input hashes and coefficients.
 
-(8) 进行 z-score 标准化：
-生成：data/dendritic_morphology/preprocessed_features_101k_mapped_filtered_zscore.csv
-使用脚本：scripts/zscore_normalize.py
+## Input conventions and definitions
 
-(9) 计算脑区之间的 109x109 形态学相似性矩阵。
-生成：data/matrix/Zhuang-ABCA/morphology/region_pearson_corr_zscore_109x109.csv
-使用脚本：scripts/compute_morphological_correlation.py
+- CSV headers and first columns contain region acronyms. Align rows and columns by labels.
+- Connectivity rows are sources and columns are targets. Reciprocal entries are separate observations. Pairwise analyses exclude self-connections.
+- Despite filenames containing `bilateral_sum`, connectivity is **(ipsilateral + contralateral) / 2**, with NaN replaced by zero before averaging.
+- Connected means `C > 0`; several scripts equivalently use `C != 0` for the nonnegative supplied matrices.
+- The manuscript's strength categories use mean and population SD (`ddof=0`) over **all 185 × 185 entries**, including zeros and diagonal entries. Marginal: `0 < C <= mean`; salient: `mean < C <= mean + 3*SD`; strong: `C > mean + 3*SD`.
+- The 185-region strong threshold is **0.5765058670942099**. Fig. 5 applies this reference threshold to morphology too; do not recalculate it from 109 regions.
+- Strength models use `ln(C)` for positive connections, not `log(1+C)` or `ln(mean(C))`.
+- Full multivariable models standardize using all valid off-diagonal 109-region pairs. CV uses training-only standardization; training excludes both endpoints belonging to held-out source-region groups.
+- Morphology is rescaled by `(r + 1) / 2` for the relevant visualizations, not substituted into every analysis.
 
+## Data and external resources
 
-## 多维度分析
-(1) 计算连接强度与基因相似性矩阵之间的相关系数（Spearman 和 dCor）。
-使用脚本：scripts/compare_matrix_correlations.py
+Processed matrices are supplied. Raw connectivity inputs, H5AD cells and coordinate/membership metadata, SWC reconstructions, intermediate morphology features, the 25-um annotation, anatomical tree/configuration and external morphology tools are not bundled. Two 50-um NRRDs for anatomical rendering are included.
 
-(2) 计算连接强度和基因相似性矩阵之间的一致性。
-生成：data/matrix/Zhuang-ABCA/consistency_185x185.csv
-使用脚本：scripts/connectivity_gene_consistency.py
+Sources recorded in the manuscript:
 
-(3) 计算不同维度矩阵之间的 Spearman 相关系数。
-生成：data/matrix/Zhuang-ABCA/multidimensional/spearman_5x5.csv
-使用脚本：scripts/multidimensional_matrix_spearman_5.py
+- Connectivity: Oh et al., Nature (2014), [doi:10.1038/nature13186](https://doi.org/10.1038/nature13186), Supplementary Table 3.
+- MERFISH: Zhang et al., Nature (2023), [doi:10.1038/s41586-023-06808-9](https://doi.org/10.1038/s41586-023-06808-9); [Zhuang-ABCA-1 description](https://alleninstitute.github.io/abc_atlas_access/descriptions/Zhuang-ABCA-1.html).
+- Anatomy: [Allen CCF resources](https://download.alleninstitute.org/informatics-archive/current-release/mouse_ccf/) and [SEU-ALLEN pylib](https://github.com/SEU-ALLEN-codebase/pylib).
+- Morphology: [Zenodo record 13761460](https://doi.org/10.5281/zenodo.13761460).
 
-(4) 可视化各维度矩阵热图。
-使用脚本：scripts/draw_pics/generate_heatmap_2_positioned.py
+These references identify provenance; this task did not verify remote availability or retrieve the original resources.
 
+## Reproducibility status
 
+The audit reproduces the reported 185-region counts (34,040 total, 16,989 connected, 300 strong pairs), 109-region counts (11,772 total, 6,328 connected), key Fig. 1–2 correlations, and Fig. 6 full-model and CV results to the manuscript's reported precision. All 40 original scripts retain identical ASTs after excluding docstrings; 446 Chinese comment/docstring tokens were translated across 33 files.
 
-(6) 计算13个大区内部的连接强度的与基因相似性，绘制小提琴图。分为全部脑区对、连接非零脑区对、强连接脑区对。
-使用脚本：scripts/compute_bstructs13_connectivity_similarity.py，scripts/compute_bstructs13_region_level_correlation_similarity.py
+The updated four-dimension script was also run successfully: its standardized within-structure Logistic coefficients now support Supplementary Fig. 1a, with independent coefficient agreement within 2.95e-13. A validated existing workspace mapping is included as `validation/region_mapping_109.csv`; set both anatomy paths to None to use this explicit mapping.
 
-(7) 绘制13个大区内部的连接强度的与基因相似性散点图。分为全部脑区对、连接非零脑区对、强连接脑区对。
-使用脚本：scripts/draw_pics/plot_bstructs13_connectivity_vs_correlation.py
+See [the manuscript–code audit](docs/MANUSCRIPT_CODE_AUDIT.md) for evidence and unresolved items, including raw ontology scale, missing preprocessing provenance, morphology feature availability and manual path configuration. Static agreement is distinguished from numerical reproduction. This package should not be described as fully reproduced from raw data.
 
-(8) 绘制 spacial closeness、ontological similarity、morphological similarity 与连接和基因的 Spearman 相关系数的线性拟合图。分为全部脑区对、连接非零脑区对、强连接脑区对。
-使用脚本：scripts/draw_pics/plot_spearman_multidimensional_linear.py
+## Citation and license
 
+Cite the manuscript above and the datasets/software relevant to your use. The manuscript lists [SEU-ALLEN-codebase/MoST-Conn](https://github.com/SEU-ALLEN-codebase/MoST-Conn) as the code repository. No publication DOI, release tag or code license was supplied; none is invented here. Before public release, authors should add their chosen code license and final citation metadata and confirm redistribution terms for the atlas files and processed data.

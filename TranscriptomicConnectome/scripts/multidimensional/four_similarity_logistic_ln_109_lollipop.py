@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""Independent script: numpy, pandas, scipy, matplotlib.
+"""Independent script: numpy, pandas, scipy, matplotlib, statsmodels.
 
 Configure paths in main(), then run with Python.
 Figures: 600-DPI PNG and editable PDF; estimates are also exported as CSV.
 Presence: empirical univariable ROC-AUC, higher similarity predicts presence.
+Within-structure logistic beta uses the original unpenalized MLE and stability checks.
 AUC is descriptive, not cross-validated; no direction flipping or edge-wise inference.
 Every off-diagonal direction is retained; zero connectivity denotes absence.
 Strength analysis uses natural logarithms only for strictly positive connections.
 """
 
 import ast
+import warnings
+import statsmodels.api as sm
+from scipy.special import expit
 import json
 from pathlib import Path
 
@@ -106,6 +110,40 @@ def prepare_pairs(connectivity_path, similarity_paths, config_path, tree_path,
         pairs[name] = matrix.to_numpy()[i, j]
     assert len(pairs) == expected_regions * (expected_regions - 1)
     return pairs, mapping
+
+
+def fit_logistic(x, y, center, scale):
+    """Unpenalized intercept+slope MLE; no naive independent-edge inference."""
+    empty = dict(estimate=np.nan, intercept=np.nan, odds_ratio=np.nan)
+    if len(y) < 3:
+        return dict(**empty, status='insufficient_pairs')
+    if np.ptp(y) == 0:
+        return dict(**empty, status='constant_outcome')
+    if np.ptp(x) == 0 or not np.isfinite(scale) or scale <= 0:
+        return dict(**empty, status='constant_similarity')
+    # In the intercept + one-predictor model this detects complete/quasi separation.
+    absent, present = x[y == 0], x[y == 1]
+    if absent.max() <= present.min() or present.max() <= absent.min():
+        return dict(**empty, status='complete_or_quasi_separation')
+    z = (x - center) / scale
+    design = np.column_stack([np.ones(len(z)), z])
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            fit = sm.Logit(y, design).fit(method='newton', maxiter=200, tol=1e-10, disp=False)
+        params = np.asarray(fit.params)
+        probability = expit(design @ params)
+        score = design.T @ (y - probability)
+        information = design.T @ ((probability * (1-probability))[:, None] * design)
+        if (not fit.mle_retvals['converged'] or not np.isfinite(params).all()
+                or np.max(np.abs(score)) > 1e-6 * len(y)
+                or np.linalg.eigvalsh(information).min() <= 1e-10):
+            return dict(**empty, status='unstable_or_nonconverged')
+        beta = float(params[1])
+        return dict(estimate=beta, intercept=float(params[0]),
+                    odds_ratio=float(np.exp(beta)) if beta < 709 else np.inf, status='ok')
+    except (Warning, ValueError, np.linalg.LinAlgError, OverflowError) as error:
+        return dict(**empty, status='fit_failed_' + type(error).__name__)
 
 
 def compute_auc(x, y):
@@ -309,6 +347,98 @@ def draw_structure_heatmap(result, outcome, output_path):
     plt.close(fig)
 
 
+def draw_logistic_structure_heatmap(result, outcome, output_path):
+    methods = ['logistic'] if outcome == 'presence' else ['pearson']
+    columns = [(method, dimension) for method in methods for dimension in DIMENSIONS]
+    values = np.full((len(ORDER), len(columns)), np.nan)
+    counts = []
+    for i, structure in enumerate(ORDER):
+        group = result[result.scope.eq(structure) & result.outcome.eq(outcome)]
+        if group.n_pairs.nunique() != 1:
+            raise AssertionError('Heatmap row must use identical pair counts across dimensions.')
+        counts.append(int(group.n_pairs.iloc[0]))
+        for j, (method, dimension) in enumerate(columns):
+            values[i, j] = group[group.method.eq(method) & group.dimension.eq(dimension)].estimate.iloc[0]
+    finite = values[np.isfinite(values)]
+    limit = max(.1, float(np.max(np.abs(finite)))) if outcome == 'presence' and finite.size else 1.
+    plt.rcParams.update({'font.family': 'sans-serif', 'font.sans-serif': ['DejaVu Sans'],
+                         'font.size': 10, 'mathtext.fontset': 'dejavusans'})
+    fig, ax = plt.subplots(figsize=(9.6, 7.6))
+    fig.subplots_adjust(left=.24, right=.88, bottom=.16, top=.83)
+    cmap = plt.get_cmap('RdBu_r').copy()
+    cmap.set_bad('#e7e7e7')
+    mesh = ax.imshow(np.ma.masked_invalid(values), cmap=cmap, vmin=-limit, vmax=limit,
+                     aspect='auto', interpolation='nearest')
+    column_labels = ([label + rf' ($\beta_{{{symbol}}}$)' for label, symbol in zip(LABELS, ('T', 'S', 'O', 'M'))]
+                     if outcome == 'presence' else LABELS*len(methods))
+    ax.set_xticks(np.arange(len(columns)), column_labels)
+    ax.set_yticks(np.arange(len(ORDER)), [f'{s}  ($n$={n})' for s, n in zip(ORDER, counts)])
+    ax.tick_params(axis='both', length=0, pad=8)
+    ax.set_xticks(np.arange(-.5, len(columns), 1), minor=True)
+    ax.set_yticks(np.arange(-.5, len(ORDER), 1), minor=True)
+    ax.grid(which='minor', color='white', linewidth=1.4)
+    ax.tick_params(which='minor', length=0)
+    ax.spines[:].set_visible(False)
+    annotations = []
+    for i in range(len(ORDER)):
+        for j in range(len(columns)):
+            value = values[i, j]
+            text = f'{value:.3f}' if np.isfinite(value) else 'NA'
+            color = 'white' if np.isfinite(value) and abs(value)/limit > .58 else '#222222'
+            annotations.append(ax.text(j, i, text, ha='center', va='center', fontsize=10, color=color))
+    if outcome == 'presence':
+        title = 'Connection presence: Logistic effects within each structure'
+        ax.text(.5, 1.035, r'Standardized coefficients $\beta$ (univariable)', transform=ax.transAxes,
+                ha='center', va='bottom', fontsize=11)
+        color_label = r'Standardized coefficient $\beta$'
+    else:
+        title = 'Nonzero ln connectivity strength: within each structure'
+        ax.text(.5, 1.035, 'Pearson r', transform=ax.transAxes, ha='center', va='bottom', fontsize=12)
+        color_label = 'Correlation coefficient'
+    fig.suptitle(title + '\n109 regions', y=.965, fontsize=14)
+    # This axis is a color legend, not a second comparable data panel.
+    color_ax = fig.add_axes([.915, .30, .018, .39])
+    fig.colorbar(mesh, cax=color_ax, label=color_label)
+    note = ('n = all directed pairs within each structure. Global 109-region z-score per similarity (ddof=0).\n'
+            'Descriptive univariable effects; no independent-pair significance tests.' if outcome == 'presence'
+            else 'n = positive directed pairs within each structure. Strength uses natural log ln(C).\n'
+                 'Each column retains every eligible pair; no averaging across structures.')
+    fig.text(.03, .035, note + '\nDiagonal excluded. NA = absent structure, constant variable, separation or failed estimation.', fontsize=9)
+    fig.set_dpi(600)
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    for text in annotations:
+        j, i = text.get_position()
+        lo = ax.transData.transform((j-.48, i+.48))
+        hi = ax.transData.transform((j+.48, i-.48))
+        bbox = text.get_window_extent(renderer)
+        if bbox.x0 < lo[0] or bbox.x1 > hi[0] or bbox.y0 < lo[1] or bbox.y1 > hi[1]:
+            raise RuntimeError('Heatmap annotation does not fit its cell.')
+    fig.savefig(output_path, dpi=600, facecolor='white')
+    matplotlib.rcParams.update({'pdf.fonttype': 42, 'svg.fonttype': 'none'})
+    fig.savefig(Path(output_path).with_suffix('.pdf'), facecolor='white')
+    fig.savefig(Path(output_path).with_suffix('.svg'), facecolor='white')
+    plt.close(fig)
+
+
+def export_logistic_beta(pairs, scopes, output_dir):
+    # Identical scaling and fitting to the pre-ROC-AUC backup.
+    scalers = {d: (float(pairs[d].mean()), float(pairs[d].std(ddof=0))) for d in DIMENSIONS}
+    records = []
+    for scope, subset, n_regions in scopes:
+        for dimension in DIMENSIONS:
+            center, scale = scalers[dimension]
+            model = fit_logistic(subset[dimension].to_numpy(), subset.presence.to_numpy(), center, scale)
+            records.append(dict(method='logistic', outcome='presence', dimension=dimension,
+                                scope=scope, n_regions=n_regions, n_pairs=len(subset),
+                                n_connected=int(subset.presence.sum()), similarity_center=center,
+                                similarity_scale=scale, **model))
+    result = pd.DataFrame(records)
+    result.to_csv(output_dir/'summary_logistic_beta_109.csv', index=False)
+    draw_logistic_structure_heatmap(result, 'presence', output_dir/'structures_logistic_presence_109.png')
+    return result
+
+
 def run(connectivity_path, similarity_paths, config_path, tree_path, mapping_path, output_dir):
     if set(similarity_paths) != set(DIMENSIONS):
         raise ValueError('Specify all four similarity matrices.')
@@ -335,6 +465,7 @@ def run(connectivity_path, similarity_paths, config_path, tree_path, mapping_pat
     draw_structure_heatmap(result, 'presence', output_dir/'structures_roc_auc_presence_109.png')
     draw_structure_heatmap(result, 'ln_strength', output_dir/'structures_ln_strength_109.png')
     result.to_csv(output_dir/'summary_109.csv', index=False)
+    export_logistic_beta(pairs, scopes, output_dir)
     print(result.to_string(index=False))
     return result, pairs, mapping
 

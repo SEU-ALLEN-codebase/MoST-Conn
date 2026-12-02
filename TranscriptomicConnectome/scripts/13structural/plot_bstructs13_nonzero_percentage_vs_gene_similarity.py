@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""各大区内部非零连接百分比与平均基因相似性的散点图。
-
-横轴 = 100 * count(C_ij != 0, i != j) / [n * (n - 1)]。
-纵轴 = mean(G_ij, i != j)，包括连接为零的脑区对。
-沿用原脚本的有向计数：i→j 和 j→i 分别计数，两个轴均排除对角线。
-不足两个脑区的大区不绘制；ALL、Unknown、Other 不参与散点和相关分析。
-直接运行即可生成 PNG、汇总 CSV 和统计 JSON；可在 main() 修改路径。
-脚本独立运行，不依赖原绘图脚本。依赖 numpy/pandas/scipy/matplotlib。
+"""Plot intra-structure nonzero connectivity percentage against mean gene similarity. y = 100 *
+count(C_ij != 0, i != j) / [n * (n - 1)]; x = mean(G_ij, i != j), using all intra-structure off-
+diagonal pairs. Count reciprocal directions separately. Use the 13 recognized structures;
+exclude ALL, Unknown and Other from scatter and correlation analyses. Run directly for PNG,
+summary CSV and statistics JSON; configure paths in main(). Standalone dependencies: numpy,
+pandas, scipy, matplotlib.
 """
 import json
 import ast
@@ -50,7 +48,7 @@ def read_matrix(path):
     return df
 
 def load_groups(labels, anatomy_config_path, anatomy_tree_path):
-    # 只读配置中的字面量和树，不导入无关的影像处理依赖。
+    # Read only configuration literals and the tree, avoiding unrelated imaging dependencies.
     config = ast.parse(anatomy_config_path.read_text(encoding='utf-8-sig'))
     categories = next(ast.literal_eval(node.value) for node in config.body
                       if isinstance(node, ast.Assign)
@@ -95,7 +93,7 @@ def draw(ax, frame, result, subtitle, color, xlim, ylim, xticks, yticks):
         text = f"$r$ = {result['pearson_r']:.3f}"
     else:
         text = 'Pearson correlation unavailable'
-    # 保留线性拟合虚线；统计注释仅显示 Pearson r。
+    # Keep the regression line; show only Pearson r in the statistical annotation.
     if len(x) >= 2 and np.ptp(x) > 0:
         fit = stats.linregress(x, y)
         fit_x = np.linspace(x.min(), x.max(), 200)
@@ -135,7 +133,9 @@ def draw(ax, frame, result, subtitle, color, xlim, ylim, xticks, yticks):
 
 
 def place_labels(fig, axes):
-    """按最终渲染的文字边界避让标签、散点、统计框和图例，不缩小字号。"""
+    """Place labels using rendered text bounds, avoiding points, statistics and the legend without
+    reducing font sizes.
+    """
     from matplotlib.transforms import Bbox
     from matplotlib.font_manager import FontProperties
     fig.canvas.draw()
@@ -154,7 +154,7 @@ def place_labels(fig, axes):
                        for name, pt, _ in points]
         labels = []
         boundary = ax.get_window_extent(renderer)
-        # 长标签优先，短标签更容易找到空位。
+        # Place long labels first, then find free positions for shorter labels.
         for name, point, original in sorted(points, key=lambda item: -len(item[0])):
             width, height, descent = renderer.get_text_width_height_descent(name, font, ismath=False)
             height = max(height + descent, REGION_LABEL_SIZE * scale)

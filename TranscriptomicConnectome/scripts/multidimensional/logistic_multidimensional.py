@@ -351,8 +351,8 @@ def plot_oof_auc(folder):
                xlabel='OOF ROC-AUC (higher is better)', title='Connection existence')
         ax.set_ylim(len(names)-1 + .4, -.4)
         ax.spines[['top', 'right']].set_visible(False)
-        ax.spines['bottom'].set_linewidth(1.2)  # 横轴线条
-        ax.spines['left'].set_linewidth(1.2)    # 纵轴线条
+        ax.spines['bottom'].set_linewidth(1.2)  # Horizontal-axis line.
+        ax.spines['left'].set_linewidth(1.2)    # Vertical-axis line.
         # Set tight limits from displayed observations, not the hidden baseline.
         shown = auc_table.loc[auc_table.variant.isin(plot_variants), 'AUC'].to_numpy(float)
         shown = shown[np.isfinite(shown)]

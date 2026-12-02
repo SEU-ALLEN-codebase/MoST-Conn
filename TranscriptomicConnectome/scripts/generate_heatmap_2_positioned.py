@@ -1,4 +1,4 @@
-### 用于生成相关系数矩阵热图的独立脚本（优化版） ###
+# Standalone optimized correlation-matrix heatmap script.
 import os
 import sys
 import pandas as pd
@@ -19,7 +19,7 @@ DEV_ORDER = [
     'Isocortex', 'OLF', 'HPF', 'CTXsp', 'STR', 'PAL', 'TH', 'HY', 'MB', 'P', 'MY', 'CBX', 'CBN'
 ]
 
-# ===== 4个主要结构 =====
+# Four major structures.
 MAJOR_GROUPS = [
     ('Cerebral cortex', ['Isocortex', 'OLF', 'HPF', 'CTXsp']),
     ('Cerebral nuclei', ['STR', 'PAL']),
@@ -34,7 +34,7 @@ for major_name, cat_list in MAJOR_GROUPS:
 
 
 
-# 将 pylib-main 加入路径，以便导入 anatomy 模块
+# Add pylib-main to the path to import anatomy.
 PYLIB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..','..', 'pylib-main')
 sys.path.insert(0, PYLIB_DIR)
 
@@ -42,17 +42,9 @@ from anatomy.anatomy_core import parse_ana_tree
 from anatomy.anatomy_config import BSTRUCTS13
 
 def normalize_to_01(matrix, inverse=False):
-    """
-    将矩阵 Min-Max 归一化到 [0, 1]
- 
-    Parameters:
-    -----------
-    matrix : pd.DataFrame
-        原始矩阵
-    inverse : bool
-        是否反向归一化（原数值越大，归一化后越小）。
-        适用于距离矩阵：距离越远 → 相似度越低。
-        公式：(vmax - x) / (vmax - vmin)
+    """Min-max normalize to [0, 1]. Parameters: matrix (pd.DataFrame), original matrix; inverse
+    (bool), reverse scaling so larger originals become smaller values. For distances, greater
+    distance means lower similarity: (vmax - x) / (vmax - vmin).
     """
     values = matrix.values.astype(float)
     vmin = np.min(values)
@@ -66,28 +58,11 @@ def normalize_to_01(matrix, inverse=False):
     return pd.DataFrame(result, index=matrix.index, columns=matrix.columns)
 
 def apply_transformation(corr_matrix, method='fisher_z', power=2, threshold=0.3):
-    """
-    对相关系数矩阵应用非线性变换，使显著的点更突出，不显著的点更稀疏
-
-    Parameters:
-    -----------
-    corr_matrix : pd.DataFrame
-        原始相关系数矩阵
-    method : str
-        变换方法：
-        - 'fisher_z': Fisher z-transform (z = 0.5 * log((1+r)/(1-r)))
-        - 'power': 取绝对值后进行幂次变换 |r|^power
-        - 'threshold': 低于阈值的设为0
-        - 'none': 不进行变换
-    power : float
-        幂次变换的指数（仅当method='power'时有效）
-    threshold : float
-        阈值（仅当method='threshold'时有效）
-
-    Returns:
-    --------
-    pd.DataFrame
-        变换后的相关系数矩阵
+    """Apply nonlinear transformations to emphasize high correlations and suppress low
+    correlations. Parameters: corr_matrix (pd.DataFrame), original matrix; method: fisher_z uses
+    z = 0.5 * log((1+r)/(1-r)), power raises absolute values to a power, threshold sets values
+    below the cutoff to zero, none applies no transformation; power, exponent for power;
+    threshold, cutoff for threshold. Returns the transformed DataFrame.
     """
     if method == 'none':
         return corr_matrix
@@ -95,22 +70,22 @@ def apply_transformation(corr_matrix, method='fisher_z', power=2, threshold=0.3)
     result = corr_matrix.copy()
 
     if method == 'fisher_z':
-        # Fisher z-transform，将 [-1,1] 映射到 (-∞, ∞)
+        # Fisher z-transform maps [-1, 1] to (-infinity, infinity).
         result = 0.5 * np.log((1 + corr_matrix) / (1 - corr_matrix))
-        # 将超出范围的值截断（处理r=1的情况）
+        # Clip out-of-range values, including r = 1.
         result = np.clip(result, -10, 10)
 
     elif method == 'power':
-        # 取绝对值后进行幂次变换，保留符号
+        # Raise absolute values to the specified power and preserve signs.
         sign = np.sign(corr_matrix)
         result = sign * (np.abs(corr_matrix) ** power)
 
     elif method == 'threshold':
-        # 低于阈值的设为0
+        # Set values below the threshold to zero.
         result[np.abs(corr_matrix) < threshold] = 0
 
     elif method == 'combine':
-        # 组合方法：先阈值过滤，再进行幂次变换
+        # Combined method: threshold first, then apply the power transformation.
         sign = np.sign(corr_matrix)
         abs_vals = np.abs(corr_matrix)
         abs_vals[abs_vals < threshold] = 0
@@ -123,7 +98,7 @@ def apply_transformation(corr_matrix, method='fisher_z', power=2, threshold=0.3)
 
 
 def get_anatomy_category(acronym, ana_dict, struct_dict):
-    """根据脑区缩写查找其所属的BSTRUCTS13类别"""
+    """Find the BSTRUCTS13 category for a region acronym."""
     if acronym not in ana_dict:
         return 'Other'
     id_path = ana_dict[acronym]['structure_id_path']
@@ -134,40 +109,26 @@ def get_anatomy_category(acronym, ana_dict, struct_dict):
 
 
 def compute_ordered_regions(corr_matrix_path, ana_dict, struct_dict):
-    """
-    加载矩阵，按BSTRUCTS13划分大区，并在每个大区内部用层次聚类重排序
-
-    Parameters:
-    -----------
-    corr_matrix_path : str
-        相关系数矩阵的CSV文件路径
-    ana_dict : dict
-        解剖学名称字典
-    struct_dict : dict
-        BSTRUCTS13结构ID到名称的映射
-
-    Returns:
-    --------
-    sorted_regions : list
-        排序后的脑区缩写列表
-    sorted_cats : list
-        每个脑区所属的BSTRUCTS13类别列表
+    """Load a matrix, group by BSTRUCTS13, and reorder within each structure by hierarchical
+    clustering. Parameters: corr_matrix_path, correlation CSV path; ana_dict, anatomical-name
+    dictionary; struct_dict, BSTRUCTS13 ID-to-name mapping. Returns sorted_regions, ordered
+    acronyms, and sorted_cats, corresponding categories.
     """
     corr_matrix = pd.read_csv(corr_matrix_path, index_col=0)
     region_ids = corr_matrix.index.tolist()
 
-    # 获取每个区域的BSTRUCTS13类别
+    # Get each region's BSTRUCTS13 category.
     categories = [get_anatomy_category(rid, ana_dict, struct_dict) for rid in region_ids]
 
-    # 按类别分组
+    # Group by category.
     cat_to_regions = defaultdict(list)
     for cat, rid in zip(categories, region_ids):
         cat_to_regions[cat].append(rid)
 
-    # 按发育顺序排列大类
+    # Order major categories developmentally.
     sorted_cats_keys = [cat for cat in DEV_ORDER if cat in cat_to_regions]
 
-    # 如果有不在 DEV_ORDER 中的类别，放到最后
+    # Append categories absent from DEV_ORDER.
     sorted_cats_keys += [cat for cat in cat_to_regions if cat not in DEV_ORDER]
 
     sorted_regions = []
@@ -179,17 +140,17 @@ def compute_ordered_regions(corr_matrix_path, ana_dict, struct_dict):
             sorted_regions.extend(regions_in_cat)
             sorted_cats.extend([cat] * len(regions_in_cat))
         else:
-            # 提取该类别内的子矩阵
+            # Extract the within-category submatrix.
             sub_matrix = corr_matrix.loc[regions_in_cat, regions_in_cat]
-            # 转换为距离矩阵（1 - 相关系数）
+            # Convert to distances: 1 - correlation.
             distance_matrix = 1 - sub_matrix.values
             distance_matrix = (distance_matrix + distance_matrix.T) / 2
             np.fill_diagonal(distance_matrix, 0)
-            # 转换为 condensed distance matrix
+            # Convert to a condensed distance matrix.
             condensed = squareform(distance_matrix)
-            # 层次聚类（average linkage）
+            # Hierarchical clustering with average linkage.
             Z = linkage(condensed, method='average')
-            # 获取叶节点顺序
+            # Get leaf order.
             reordered_idx = leaves_list(Z)
             reordered = [regions_in_cat[i] for i in reordered_idx]
             sorted_regions.extend(reordered)
@@ -374,37 +335,32 @@ def plot_correlation_heatmap(corr_matrix_path, output_path,
                               axis_label_fontsize=39, group_line_width=4,
                               group_line_offset=6, group_label_pad=14,
                               cbar_label='Connectivity strength', group_line_gap=0.65):
+    """Generate an anatomically ordered heatmap with one label per structure. use_power_norm
+    enables PowerNorm colors; default False preserves existing plotting behavior. Use the
+    existing [0, 1] color range for nonnegative data. This operates after preprocessing and does
+    not replace transform_method. For color-only mapping also set transform_method='none'.
+    Colorbar values reflect any preprocessing. power_norm_gamma must be finite and positive;
+    values above 1 attenuate low-to-middle values; default 3.
     """
-    生成热图，支持解剖类别排序，每个大区仅显示一个标签
-
-    use_power_norm : bool
-        是否启用 PowerNorm 颜色映射，默认 False，保留原有绘图行为。
-        使用现有 [0, 1] 色标范围，适用于非负数据。
-        此选项在现有数据处理之后生效，不替代 transform_method。
-        如只需要颜色幂映射，请同时设置 transform_method='none'。
-        色条显示传入绘图的数据值（如有预处理，则为预处理后的值）。
-    power_norm_gamma : float
-        PowerNorm 指数，必须为有限正数；大于 1 时弱化中低值，默认 3。
-    """
-    # 字号配置为最终 pt 值，不再隐式乘以 3。
+    # Font sizes are final point sizes, no longer implicitly multiplied by three.
     if label_fontsize is None:
         label_fontsize = 30
-    # 读取矩阵
+    # Read the matrix.
     corr_matrix = pd.read_csv(corr_matrix_path, index_col=0)
     print(f"加载的相关系数矩阵形状: {corr_matrix.shape}")
 
-    # ---------- 按解剖类别排序 ----------
+    # Anatomical ordering.
     if sort_by_anatomy:
         if sorted_regions is not None and sorted_cats is not None:
-            # 使用预计算的排序结果
+            # Use the predefined anatomical order.
             corr_matrix = corr_matrix.loc[sorted_regions, sorted_regions]
             print(f"使用预计算的排序结果，脑区顺序: {sorted_regions[:5]} ... (共 {len(sorted_regions)} 个)")
         else:
-            region_ids = corr_matrix.index.tolist()  # 缩写
+            region_ids = corr_matrix.index.tolist()  # Acronym.
             ana_dict = parse_ana_tree(keyname='name')
             categories = [get_anatomy_category(rid, ana_dict, BSTRUCTS13) for rid in region_ids]
             
-            # 按 (类别, 缩写) 排序
+            # Sort by category and acronym.
             sorted_pairs = sorted(zip(categories, region_ids), key=lambda x: (x[0], x[1]))
             sorted_regions = [rid for _, rid in sorted_pairs]
             sorted_cats = [cat for cat, _ in sorted_pairs]
@@ -412,7 +368,7 @@ def plot_correlation_heatmap(corr_matrix_path, output_path,
             corr_matrix = corr_matrix.loc[sorted_regions, sorted_regions]
             print(f"按解剖类别排序后，脑区顺序: {sorted_regions[:5]} ... (共 {len(sorted_regions)} 个)")
 
-        # 打印每类包含的脑区
+        # Print region counts per category.
         cat_to_ids = {}
         for cat, rid in zip(sorted_cats, sorted_regions):
             cat_to_ids.setdefault(cat, []).append(rid)
@@ -422,18 +378,18 @@ def plot_correlation_heatmap(corr_matrix_path, output_path,
         print("====================================\n")
 
         if show_anatomy_labels:
-            # 生成标签：每个大类的标签放在该类别区域的中间位置
+            # Place each category label at the center of its region block.
             display_labels = [''] * len(sorted_cats)
-            # 找出每个类别的起始和结束索引
+            # Find category start and end indices.
             for cat, group in itertools.groupby(enumerate(sorted_cats), key=lambda x: x[1]):
                 indices = [i for i, _ in group]
                 start = indices[0]
                 end = indices[-1]
-                mid = (start + end) // 2   # 中间位置（向下取整）
+                mid = (start + end) // 2   # Midpoint, rounded down.
                 display_labels[mid] = cat
-            # 强制每个刻度都使用（即不跳过任何位置），以保证大类标签位置正确
+            # Use every tick position to position category labels correctly.
             label_interval = 1
-            # 根据总脑区数调整字体，使得类别名清晰可读（但可能会重叠，因为类别数通常远小于脑区数）
+            # Adjust font size to total region count for readability; overlap remains possible because categories are usually far fewer than regions.
             if label_fontsize is None:
                 n = len(sorted_cats)
                 if n > 150:
@@ -448,7 +404,7 @@ def plot_correlation_heatmap(corr_matrix_path, output_path,
 
        
         # if show_anatomy_labels:
-        #     # 显示所有脑区缩写作为坐标轴标签
+        # Show every region acronym as an axis label.
         #     display_labels = sorted_regions[:]
         #     label_interval = 1
         #     if label_fontsize is None:
@@ -461,16 +417,16 @@ def plot_correlation_heatmap(corr_matrix_path, output_path,
         #             label_fontsize = 10
         #         else:
         #             label_fontsize = 11
-        #     print(f"显示所有 {len(sorted_regions)} 个脑区缩写，字体大小: {label_fontsize}")
+        # print(f"Showing all {len(sorted_regions)} region acronyms; font size: {label_fontsize}")
         else:
-            # 不显示类别名，则使用原始缩写，并按间隔显示
+            # Without category names, show original acronyms at intervals.
             display_labels = [
                 region if i % (label_interval or 1) == 0 else ''
                 for i, region in enumerate(sorted_regions)
             ]
             if label_interval is None:
                 label_interval = 1 if len(sorted_regions) <= 50 else 5
-            # 字体自动计算
+            # Calculate font size automatically.
             if label_fontsize is None:
                 if label_interval >= 10:
                     label_fontsize = 12
@@ -481,10 +437,10 @@ def plot_correlation_heatmap(corr_matrix_path, output_path,
                 else:
                     label_fontsize = 11
     else:
-        # 不排序，使用原始顺序和标签
+        # Retain original order and labels without sorting.
         sorted_cats = None
         region_labels = corr_matrix.index.tolist()
-        # 按间隔显示
+        # Show labels at intervals.
         if label_interval is None:
             label_interval = 1 if len(region_labels) <= 50 else 5
         display_labels = [
@@ -502,7 +458,7 @@ def plot_correlation_heatmap(corr_matrix_path, output_path,
                 label_fontsize = 11
 
 
-    # 归一化到 [0, 1]
+    # Normalize to [0, 1].
     if normalize:
         if inverse_normalize:
             print("执行反向 Min-Max 归一化（原数值越大，归一化后越小）")
@@ -510,14 +466,14 @@ def plot_correlation_heatmap(corr_matrix_path, output_path,
             print("执行 Min-Max 归一化，将数据映射到 [0, 1]")
         corr_matrix = normalize_to_01(corr_matrix, inverse=inverse_normalize)
 
-    # 应用变换
+    # Apply transformation.
     if transform_method != 'none':
         plot_data = apply_transformation(corr_matrix, method=transform_method,
                                          power=power, threshold=threshold)
     else:
         plot_data = corr_matrix
 
-    # 将对角线设为最大值（1.0）
+    # Set the diagonal to the maximum, 1.0.
     if set_diagonal_max:
         print("将对角线数值设为 1.0（最大值）")
         np.fill_diagonal(plot_data.values, 1.0)
@@ -525,7 +481,7 @@ def plot_correlation_heatmap(corr_matrix_path, output_path,
     n_regions = len(plot_data.index)
 
 
-    # ----- 绘图 -----
+    # Plotting.
     color_norm_kwargs = {}
     if custom_norm is not None:
         color_norm_kwargs['norm'] = custom_norm
@@ -570,20 +526,20 @@ def plot_correlation_heatmap(corr_matrix_path, output_path,
 
     _before_major = set(ax.get_children())
     major_bounds = []
-    # ----- 在底部添加4个 major structure 标签 -----
+    # Add four major-structure labels at the bottom.
     if sort_by_anatomy and sorted_cats is not None:
-        # 先统计每个 major group 的边界
+        # First determine major-group boundaries.
         major_bounds = []
         for major_name, cat_list in MAJOR_GROUPS:
             indices = [i for i, cat in enumerate(sorted_cats) if cat in cat_list]
             if len(indices) == 0:
                 continue
             start = min(indices)
-            stop = max(indices) + 1   # Python区间右开
+            stop = max(indices) + 1   # Python intervals exclude the right endpoint.
             major_bounds.append((major_name, start, stop))
 
-        # 定义一个更靠下的坐标变换（在原 x 轴下面）
-        major_line_offset = group_line_offset + 28   # 可以调大/调小
+        # Define a lower coordinate transform below the original x-axis.
+        major_line_offset = group_line_offset + 28   # Adjust upward or downward as needed.
         major_text_offset = group_line_offset + 42
 
         major_x_transform = ax.get_xaxis_transform() + ScaledTranslation(
@@ -593,7 +549,7 @@ def plot_correlation_heatmap(corr_matrix_path, output_path,
             0, -major_text_offset / 72, ax.figure.dpi_scale_trans
         )
 
-        # 画 major group 的横线和文字
+        # Draw major-group lines and labels.
         for major_name, start, stop in major_bounds:
             center = (start + stop) / 2
             ax.plot(
@@ -611,18 +567,18 @@ def plot_correlation_heatmap(corr_matrix_path, output_path,
             )
 
 
-    #     # ----- 在坐标轴外侧添加BSTRUCTS13类别名称 -----
+    # Add BSTRUCTS13 names outside the axes.
     # if sort_by_anatomy and sorted_cats is not None:
     #     x_ticks = ax.get_xticks()
     #     y_ticks = ax.get_yticks()
-    #     # X轴：在顶部添加类别名称
+    # X-axis: add category names at the top.
     #     for cat, group in itertools.groupby(enumerate(sorted_cats), key=lambda x: x[1]):
     #         indices = [i for i, _ in group]
     #         mid = (indices[0] + indices[-1]) // 2
     #         ax.text(x_ticks[mid], 1.02, cat, transform=ax.get_xaxis_transform(),
     #                 ha='center', va='bottom', fontsize=label_fontsize + 2,
     #                 fontweight='bold', clip_on=False)
-    #     # Y轴：在右侧添加类别名称
+    # Y-axis: add category names on the right.
     #     for cat, group in itertools.groupby(enumerate(sorted_cats), key=lambda x: x[1]):
     #         indices = [i for i, _ in group]
     #         mid = (indices[0] + indices[-1]) // 2
@@ -630,7 +586,7 @@ def plot_correlation_heatmap(corr_matrix_path, output_path,
     #                 ha='left', va='center', fontsize=label_fontsize + 2,
     #                 fontweight='bold', clip_on=False)
 
-    # # ----- 绘制蓝色分界线 -----
+    # Draw blue dividing lines.
     # if sort_by_anatomy and sorted_cats is not None:
     #     boundaries = []
     #     prev = sorted_cats[0]
@@ -669,7 +625,7 @@ def plot_correlation_heatmap(corr_matrix_path, output_path,
 
 
 
-# ========== 109 x 109：独立的数据路径、输出路径和图片字号配置 ==========
+# 109 x 109: independent data paths, output paths and font settings.
 CONFIG_109 = {
     "size": 109,
     "style": {
@@ -693,7 +649,7 @@ CONFIG_109 = {
     },
 }
 
-# ========== 185 x 185：独立的数据路径、输出路径和图片字号配置 ==========
+# 185 x 185: independent data paths, output paths and font settings.
 CONFIG_185 = {
     "size": 185,
     "style": {
@@ -716,10 +672,10 @@ CONFIG_185 = {
 }
 
 def generate_version(config):
-    """每个版本独立计算排序；仅在该版本内共享顺序。"""
+    """Compute ordering separately for each version; share it only within that version."""
     paths = config['paths']
     size = config['size']
-    # 在生成图片前检查全部输入，避免混用 109 和 185 个脑区。
+    # Check all inputs before plotting to avoid mixing 109- and 185-region sets.
     reference = pd.read_csv(paths['genetic'], index_col=0)
     for key, path in paths.items():
         frame = pd.read_csv(path, index_col=0)
@@ -772,6 +728,6 @@ def main(versions):
 
 
 if __name__ == '__main__':
-    # ('109',)：五张 109 图；('185',)：四张 185 图；('109', '185')：全部九张。
+    # ('109',): five 109-region plots; ('185',): four 185-region plots; ('109', '185'): all nine.
     VERSIONS_TO_GENERATE = ('109', '185')
     main(VERSIONS_TO_GENERATE)

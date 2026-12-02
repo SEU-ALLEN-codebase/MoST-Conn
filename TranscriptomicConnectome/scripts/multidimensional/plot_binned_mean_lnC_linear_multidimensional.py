@@ -1,12 +1,10 @@
-"""四个维度分箱内非零连接的 mean(ln(C)) 与按每箱正连接脑区对数加权的线性拟合。
-
-误差棒为逐一删除脑区 jackknife 的 +/- 1 SE；另输出 PDF。
-直接运行。依赖 numpy、pandas、matplotlib。
-排除对角线，保留两个方向。先对每个 C>0 取自然对数，再计算箱内平均。
-基因、空间、ontology 在[0,1]分10箱，形态学先按 (x+1)/2 归一化到[0,1]再分10箱。
-区间左闭右开，最后一箱包含右端点。空箱记为NaN且不参与拟合。
-空箱不绘制散点，CSV保留完整统计。
-散点面积按 C>0 脑区对数的 log(n) 统一缩放；四维度在同一坐标轴中绘制散点、纵向误差棒及虚线加权拟合。
+"""Binned mean(ln(C)) for nonzero connections in four dimensions, with linear fits weighted by
+positive-pair counts. Error bars are +/- 1 delete-one-region jackknife SE; also output PDF. Run
+directly; requires numpy, pandas, matplotlib. Exclude diagonals, retain both directions, and log
+C > 0 before averaging. Use ten bins over [0, 1] for gene, spatial and ontology; rescale
+morphology by (x+1)/2 first. Bins are left-closed/right-open except the last endpoint. Empty
+bins are NaN, excluded from fits and points but retained in CSVs. Scale areas by log(n) of
+positive-pair counts; show all dimensions with vertical errors and dashed weighted fits.
 """
 from pathlib import Path
 import numpy as np
@@ -66,7 +64,7 @@ def fit_bins(table):
     if len(valid) >= 2:
         x, y = valid.midpoint.to_numpy(), valid.mean_lnC.to_numpy()
         weights = valid.n_nonzero_pairs.to_numpy(dtype=float)
-        # polyfit 对残差乘 w，sqrt(n) 对应目标函数 sum(n * residual**2)。
+        # polyfit multiplies residuals by w; sqrt(n) yields sum(n * residual**2).
         slope, intercept = np.polyfit(x, y, 1, w=np.sqrt(weights))
         total = np.sum(weights * (y-np.average(y, weights=weights))**2)
         result.update(slope=slope, intercept=intercept,

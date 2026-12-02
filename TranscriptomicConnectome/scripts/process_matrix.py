@@ -1,25 +1,17 @@
-### 对矩阵进行归一化 / 非线性变换 / 对角线处理的独立脚本 ###
-### 支持选择性启用各操作，并将结果保存为新矩阵 ###
+# Standalone matrix normalization, nonlinear transformation and diagonal processing.
+# Enable operations selectively and save a new matrix.
 
 import os
 import numpy as np
 import pandas as pd
 
 # ============================================================
-# 1. Min-Max 归一化（支持反向）
+# 1. Min-max normalization with optional inversion.
 # ============================================================
 def normalize_to_01(matrix, inverse=False):
-    """
-    将矩阵 Min-Max 归一化到 [0, 1]
-
-    Parameters:
-    -----------
-    matrix : pd.DataFrame
-        原始矩阵
-    inverse : bool
-        是否反向归一化（原数值越大，归一化后越小）。
-        适用于距离矩阵：距离越远 → 相似度越低。
-        公式：(vmax - x) / (vmax - vmin)
+    """Min-max normalize to [0, 1]. Parameters: matrix, original DataFrame; inverse, reverse
+    scaling so larger originals give smaller values. For distance-to-similarity conversion use
+    (vmax - x) / (vmax - vmin).
     """
     values = matrix.values.astype(float)
     vmin = np.min(values)
@@ -33,32 +25,14 @@ def normalize_to_01(matrix, inverse=False):
     return pd.DataFrame(result, index=matrix.index, columns=matrix.columns)
 
 # ============================================================
-# 2. 非线性变换
+# 2. Nonlinear transformation.
 # ============================================================
 def apply_transformation(matrix, method='fisher_z', power=2, threshold=0.3):
-    """
-    对矩阵应用非线性变换
-
-    Parameters:
-    -----------
-    matrix : pd.DataFrame
-        输入矩阵
-    method : str
-        变换方法：
-        - 'fisher_z': Fisher z-transform (z = 0.5 * log((1+r)/(1-r)))
-        - 'power':    取绝对值后进行幂次变换 |r|^power，保留符号
-        - 'threshold':低于阈值的设为 0
-        - 'combine':  先阈值过滤，再进行幂次变换
-        - 'none':     不进行变换
-    power : float
-        幂次变换的指数（仅当 method='power' 或 'combine' 时有效）
-    threshold : float
-        阈值（仅当 method='threshold' 或 'combine' 时有效）
-
-    Returns:
-    --------
-    pd.DataFrame
-        变换后的矩阵
+    """Transform a matrix nonlinearly. Parameters: matrix, input DataFrame; method: fisher_z uses z
+    = 0.5 * log((1+r)/(1-r)), power raises absolute values and preserves signs, threshold sets
+    values below cutoff to zero, combine thresholds then powers, none leaves values unchanged;
+    power, exponent for power/combine; threshold, cutoff for threshold/combine. Returns
+    transformed DataFrame.
     """
     if method == 'none':
         return matrix
@@ -67,7 +41,7 @@ def apply_transformation(matrix, method='fisher_z', power=2, threshold=0.3):
     values = matrix.values
 
     if method == 'fisher_z':
-        # Fisher z-transform，将 [-1,1] 映射到 (-∞, ∞)
+        # Fisher z-transform maps [-1, 1] to (-infinity, infinity).
         result = 0.5 * np.log((1 + matrix) / (1 - matrix))
         result = np.clip(result, -10, 10)
 
@@ -93,56 +67,26 @@ def apply_transformation(matrix, method='fisher_z', power=2, threshold=0.3):
     return result
 
 # ============================================================
-# 3. 将对角线设为最大值 1.0
+# 3. Set diagonal entries to the maximum, 1.0.
 # ============================================================
 def set_diagonal_max(matrix):
-    """
-    将矩阵对角线元素设为 1.0
-
-    Parameters:
-    -----------
-    matrix : pd.DataFrame
-        输入矩阵
-
-    Returns:
-    --------
-    pd.DataFrame
-        对角线为 1.0 的矩阵（在原对象上修改并返回）
+    """Set diagonal entries of matrix (pd.DataFrame) to 1.0; modify in place and return the same
+    DataFrame.
     """
     np.fill_diagonal(matrix.values, 1.0)
     return matrix
 
 # ============================================================
-# 4. 统一处理入口（按照原脚本中的顺序依次执行）
+# 4. Unified processing in the original operation order.
 # ============================================================
 def process_matrix(matrix,
                    normalize=False, inverse_normalize=False,
                    transform_method='none', power=3, threshold=0.2,
                    set_diagonal=False):
-    """
-    按顺序对矩阵执行：归一化 → 非线性变换 → 对角线设置
-
-    Parameters:
-    -----------
-    matrix : pd.DataFrame
-        输入矩阵
-    normalize : bool
-        是否执行 Min-Max 归一化
-    inverse_normalize : bool
-        归一化时是否反向（仅当 normalize=True 时有效）
-    transform_method : str
-        非线性变换方法 ('fisher_z'/'power'/'threshold'/'combine'/'none')
-    power : float
-        幂次变换指数
-    threshold : float
-        阈值（用于 threshold / combine 方法）
-    set_diagonal : bool
-        是否将对角线设为 1.0
-
-    Returns:
-    --------
-    pd.DataFrame
-        处理后的矩阵
+    """Process in order: normalization, nonlinear transformation, diagonal assignment. Parameters:
+    matrix; normalize, enable min-max scaling; inverse_normalize, invert when normalize=True;
+    transform_method, fisher_z/power/threshold/combine/none; power, exponent; threshold,
+    threshold/combine cutoff; set_diagonal, set diagonal to 1.0. Return processed DataFrame.
     """
     result = matrix.copy()
 
@@ -164,24 +108,24 @@ def process_matrix(matrix,
     return result
 
 # ============================================================
-# 配置入口（直接修改下方参数即可）
+# Configure by editing parameters below.
 # ============================================================
 def main():
-    # ====================== 在这里修改配置 ======================
+    # Edit configuration here.
     input_path  = '/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/spatial/spatial_distance_full_regions_185x185.csv'
     output_path = '/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/spatial/spatial_closeness_full_regions_185x185_inverse_normalized_diagonalmax.csv'
 
-    # 归一化
-    normalize          = True    # 是否进行 Min-Max 归一化
-    inverse_normalize  = True    # 反向归一化（距离矩阵用 True）
+    # Normalization.
+    normalize          = True    # Enable min-max normalization.
+    inverse_normalize  = True    # Inverse normalization: True for distances.
 
-    # 非线性变换: 'none' | 'fisher_z' | 'power' | 'threshold' | 'combine'
+    # Transformation: 'none', 'fisher_z', 'power', 'threshold' or 'combine'.
     transform_method   = 'none'
-    power              = 3      # 幂次指数 (power/combine)
-    threshold          = 0.2    # 阈值 (threshold/combine)
+    power              = 3      # Exponent for power/combine.
+    threshold          = 0.2    # Cutoff for threshold/combine.
 
-    # 对角线
-    set_diagonal_max   = True    # 是否将对角线设为 1.0
+    # Diagonal.
+    set_diagonal_max   = True    # Set diagonal to 1.0.
     # ============================================================
 
     print(f"\n加载矩阵: {input_path}")

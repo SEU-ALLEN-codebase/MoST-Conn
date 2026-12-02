@@ -1,0 +1,48 @@
+{
+  "core_imports": "passed",
+  "direct_import_coverage": "passed",
+  "local_markdown_links": "passed",
+  "syntax_original_scripts": 40,
+  "syntax_added_audit_tools": 2,
+  "original_source_unchanged": "Current author-supplied analysis sources preserved; updated script copied byte-for-byte.",
+  "translated_comment_docstring_tokens": 446,
+  "translated_files": 33,
+  "figure2c_smoke": {
+    "status": "passed; PNG visually inspected",
+    "huber_intercept": 0.80687571,
+    "huber_slope": 0.02411689,
+    "descriptive_r2": 0.1590999,
+    "iterations": 20
+  },
+  "not_run": [
+    "fresh environment installation",
+    "raw-data preprocessing",
+    "all-figure pipeline",
+    "full bootstrap and stability runs"
+  ],
+  "author_updated_script": {
+    "source_sha256": "a0dfe2501b56151e8e8c1f6a8b70b209301ae29320e4bf9bc9553d8aa84ac56b",
+    "source_file": "four_similarity_logistic_ln_109_lollipop.py",
+    "n_regions": 109,
+    "all_pairs": 11772,
+    "connected_pairs": 6328,
+    "logistic_rows": 56,
+    "within_structure_rows": 52,
+    "status_counts": {
+      "ok": 43,
+      "insufficient_pairs": 8,
+      "complete_or_quasi_separation": 4,
+      "constant_similarity": 1
+    },
+    "max_beta_difference_vs_independent_GLM": 2.948752353404416e-13,
+    "global_population_standardization": "verified for all rows",
+    "mapping_check": "Existing workspace mapping agreed with a second mapping and deepest BSTRUCTS13 ancestors in the workspace atlas tree. This mapping was absent from the originally supplied desktop package.",
+    "mapping_tree_sha256": "b5f0d024d1df09ee18aef15093f55240f4a70b3924ee9689add612dadff80386",
+    "output_formats": [
+      "PNG",
+      "PDF",
+      "SVG"
+    ],
+    "source_copied_without_edits": true
+  }
+}

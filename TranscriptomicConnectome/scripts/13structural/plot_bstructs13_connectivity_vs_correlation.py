@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""仅生成 Connected pairs 散点图，箭头指向 Strongly connected pairs 质心。
-
-各图按自身数据设置横纵轴范围和刻度；连接均值和基因均值均去除对角线。
-强连接为完整连接矩阵均值+3SD（ddof=0）；有向元素分别计数。
-直接读取原始矩阵重算，避免依赖旧汇总表。可独立运行，无需其他绘图脚本。
-直接在 main() 中修改矩阵、解剖文件和输出的绝对路径。
+"""Plot connected-pair centroids by structure with arrows to strongly connected-pair centroids.
+Configure axis ranges and ticks after plotting; exclude diagonal entries from both means. Strong
+connections exceed the full-matrix mean + 3SD (ddof=0); count directed entries separately. Read
+raw matrices directly without generated summaries or other plotting scripts. Edit absolute
+matrix, anatomy and output paths in main().
 """
 import json
 import ast
@@ -51,7 +50,7 @@ def read_matrix(path):
     return df
 
 def load_groups(labels, anatomy_config_path, anatomy_tree_path):
-    # 只读配置中的字面量和树，不导入无关的影像处理依赖。
+    # Read only configuration literals and the tree, avoiding unrelated imaging dependencies.
     config = ast.parse(anatomy_config_path.read_text(encoding='utf-8-sig'))
     categories = next(ast.literal_eval(node.value) for node in config.body
                       if isinstance(node, ast.Assign)
@@ -69,7 +68,7 @@ def collect(conn, values, groups, gene=False):
     threshold = float(conn.to_numpy().mean() + 3 * conn.to_numpy().std(ddof=0))
     distributions = {v: {} for v in VERSIONS}
     records = []
-    # ALL 汇总完整矩阵的非对角线元素，包括跨大区连接。
+    # ALL summarizes all off-diagonal entries, including inter-structure connections.
     for category, members in list(groups.items()) + [('ALL', conn.index.tolist())]:
         c = conn.loc[members, members].to_numpy()
         y = values.loc[members, members].to_numpy()
@@ -186,7 +185,9 @@ def draw(ax, connected, strong, result, threshold):
 
 
 def place_labels(fig, axes):
-    """按最终渲染的文字边界避让标签、散点、统计框和图例，不缩小字号。"""
+    """Place labels using rendered text bounds, avoiding points, statistics and the legend without
+    reducing font sizes.
+    """
     from matplotlib.transforms import Bbox
     from matplotlib.font_manager import FontProperties
     fig.canvas.draw()
@@ -207,7 +208,7 @@ def place_labels(fig, axes):
             point_boxes.append(Bbox.from_bounds(pt[0]-16*scale, pt[1]-16*scale, 32*scale, 32*scale))
         labels = []
         boundary = ax.get_window_extent(renderer)
-        # 长标签优先，短标签更容易找到空位。
+        # Place long labels first, then find free positions for shorter labels.
         for name, point, original in sorted(points, key=lambda item: -len(item[0])):
             width, height, descent = renderer.get_text_width_height_descent(name, font, ismath=False)
             height = max(height + descent, REGION_LABEL_SIZE * scale)
@@ -246,7 +247,7 @@ def place_labels(fig, axes):
 
 
 def main():
-    # 直接修改下列绝对路径，无需根目录变量或命令行参数。
+    # Edit absolute paths directly; no root-directory variable or command-line arguments.
     connectivity_path = Path('/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/connectivity/connectivity_bilateral_sum_filtered_1_185x185.csv')
     correlation_path = Path('/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/genetic/brain_region_correlation_1_185x185.csv')
     anatomy_config_path = Path('/home/csy/TranscriptomicConnectome/project/pylib-main/anatomy/anatomy_config.py')
