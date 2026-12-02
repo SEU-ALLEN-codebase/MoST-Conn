@@ -137,9 +137,12 @@ def draw(ax, connected, strong, result, threshold):
         if target.empty:
             continue
         end = target.iloc[0]
+        # Color by the change in transcriptomic similarity (vertical direction).
+        delta = end.mean_correlation - row.mean_correlation
+        arrow_color = '#d6604d' if delta > 0 else '#4393c3' if delta < 0 else '#888888'
         ax.annotate('', xy=(end.mean_ln_connectivity, end.mean_correlation),
                     xytext=(row.mean_ln_connectivity, row.mean_correlation),
-                    arrowprops=dict(arrowstyle='-|>', color=color, lw=2.5, alpha=.45,
+                    arrowprops=dict(arrowstyle='-|>', color=arrow_color, lw=4.5, alpha=.45,
                                     mutation_scale=25, shrinkA=np.sqrt(area)/2+1, shrinkB=15),
                     zorder=2)
         ax.scatter(end.mean_ln_connectivity, end.mean_correlation, s=600,

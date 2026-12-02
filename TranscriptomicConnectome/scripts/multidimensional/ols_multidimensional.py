@@ -322,8 +322,6 @@ def plot_oof_multiple_r(folder, model_data, seeds):
     if TASK != 'strength':
         return
     variants = ['intercept_only'] + ['only_'+f for f in ORDER] + ['full']
-    names = ['Intercept only'] + [LABELS[f] for f in ORDER] + ['All four']
-    colors = ['#949CA8'] + [COLORS[f] for f in ORDER] + ['#333333']
     rows = []
     for seed in seeds:
         # Reuse already exported held-out predictions; no refitting or altered CV.
@@ -343,13 +341,17 @@ def plot_oof_multiple_r(folder, model_data, seeds):
         ['mean', 'std', 'min', 'max']).reindex(variants).to_csv(
             folder/'oof_multiple_r_summary.csv')
 
+    # Hide the baseline only in this figure; keep all original CSV results.
+    plot_variants = ['only_'+f for f in ORDER] + ['full']
+    names = [LABELS[f] for f in ORDER] + ['All four']
+    colors = [COLORS[f] for f in ORDER] + ['#333333']
     style = {'font.family': 'DejaVu Sans', 'font.size': 9,
              'axes.labelsize': 10, 'axes.titlesize': 11,
              'pdf.fonttype': 42, 'svg.fonttype': 'none'}
     with plt.rc_context(style):
         fig, ax = plt.subplots(figsize=(7.1, 4.4))
         fig.subplots_adjust(left=.25, right=.96, bottom=.25, top=.86)
-        for k, (variant, color) in enumerate(zip(variants, colors)):
+        for k, (variant, color) in enumerate(zip(plot_variants, colors)):
             values = result.loc[result.variant == variant,
                                 'OOF_observed_predicted_Pearson_r'].to_numpy()
             finite = values[np.isfinite(values)]
@@ -365,15 +367,18 @@ def plot_oof_multiple_r(folder, model_data, seeds):
         ax.set(yticks=range(len(names)), yticklabels=names,
                xlabel='OOF observed–predicted Pearson r (Multiple R analogue)',
                title='Positive connection strength')
-        ax.invert_yaxis()
+        ax.set_ylim(len(names)-1 + .4, -.4)
         ax.spines[['top', 'right']].set_visible(False)
         ax.spines['bottom'].set_linewidth(1.2)  # 横轴线条
         ax.spines['left'].set_linewidth(1.2)    # 纵轴线条
         # Leave room for the rightmost numerical annotation.
-        ax.margins(x=.12)
-        # Reserve enough space for the larger labels on the right.
-        left, right = ax.get_xlim()
-        ax.set_xlim(left, right + .10 * (right - left))
+        # Set tight limits from displayed observations, not the hidden baseline.
+        shown = result.loc[result.variant.isin(plot_variants), 'OOF_observed_predicted_Pearson_r'].to_numpy(float)
+        shown = shown[np.isfinite(shown)]
+        if shown.size:
+            lo, hi = float(shown.min()), float(shown.max())
+            span = max(hi-lo, .001)
+            ax.set_xlim(lo-.06*span, hi+.23*span)  # room for mean labels
         handles = [
             Line2D([], [], marker='o', linestyle='None', color='#555555',
                    markersize=np.sqrt(34), label='Repeated node-CV result'),

@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Independent script: numpy, pandas, scipy, matplotlib, statsmodels.
+"""Independent script: numpy, pandas, scipy, matplotlib.
 
-Configure all absolute Linux paths directly in main(), then run with python3.
-Figures: 600-DPI PNG only. No preview, PDF, SVG, or other result files are written.
+Configure paths in main(), then run with Python.
+Figures: 600-DPI PNG and editable PDF; estimates are also exported as CSV.
+Presence: empirical univariable ROC-AUC, higher similarity predicts presence.
+AUC is descriptive, not cross-validated; no direction flipping or edge-wise inference.
 Every off-diagonal direction is retained; zero connectivity denotes absence.
 Strength analysis uses natural logarithms only for strictly positive connections.
 """
 
 import ast
-import warnings
-import statsmodels.api as sm
-from scipy.special import expit
 import json
 from pathlib import Path
 
@@ -19,7 +18,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from scipy.stats import pearsonr
+from scipy.stats import pearsonr, rankdata
 from matplotlib.ticker import MaxNLocator
 
 ORDER = ('Isocortex', 'OLF', 'HPF', 'CTXsp', 'STR', 'PAL',
@@ -109,47 +108,31 @@ def prepare_pairs(connectivity_path, similarity_paths, config_path, tree_path,
     return pairs, mapping
 
 
-def fit_logistic(x, y, center, scale):
-    """Unpenalized intercept+slope MLE; no naive independent-edge inference."""
-    empty = dict(estimate=np.nan, intercept=np.nan, odds_ratio=np.nan)
-    if len(y) < 3:
-        return dict(**empty, status='insufficient_pairs')
-    if np.ptp(y) == 0:
-        return dict(**empty, status='constant_outcome')
-    if np.ptp(x) == 0 or not np.isfinite(scale) or scale <= 0:
-        return dict(**empty, status='constant_similarity')
-    # In the intercept + one-predictor model this detects complete/quasi separation.
-    absent, present = x[y == 0], x[y == 1]
-    if absent.max() <= present.min() or present.max() <= absent.min():
-        return dict(**empty, status='complete_or_quasi_separation')
-    z = (x - center) / scale
-    design = np.column_stack([np.ones(len(z)), z])
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter('error')
-            fit = sm.Logit(y, design).fit(method='newton', maxiter=200, tol=1e-10, disp=False)
-        params = np.asarray(fit.params)
-        probability = expit(design @ params)
-        score = design.T @ (y - probability)
-        information = design.T @ ((probability * (1-probability))[:, None] * design)
-        if (not fit.mle_retvals['converged'] or not np.isfinite(params).all()
-                or np.max(np.abs(score)) > 1e-6 * len(y)
-                or np.linalg.eigvalsh(information).min() <= 1e-10):
-            return dict(**empty, status='unstable_or_nonconverged')
-        beta = float(params[1])
-        return dict(estimate=beta, intercept=float(params[0]),
-                    odds_ratio=float(np.exp(beta)) if beta < 709 else np.inf, status='ok')
-    except (Warning, ValueError, np.linalg.LinAlgError, OverflowError) as error:
-        return dict(**empty, status='fit_failed_' + type(error).__name__)
+def compute_auc(x, y):
+    """Empirical ROC-AUC via average ranks (ties receive half credit).
+
+    Raw similarity is the score; higher values predict y=1. Do not flip
+    AUC values below 0.5. Constant scores yield 0.5 if both classes exist.
+    """
+    x, y = np.asarray(x, dtype=float), np.asarray(y)
+    if x.ndim != 1 or y.ndim != 1 or len(x) != len(y):
+        raise ValueError('Scores and outcomes must be matching 1D arrays.')
+    if not np.isfinite(x).all() or not np.isin(y, [0, 1]).all():
+        raise ValueError('Expected finite scores and binary outcomes.')
+    n_positive = int(np.sum(y == 1))
+    n_negative = int(np.sum(y == 0))
+    if not n_positive or not n_negative:
+        return dict(estimate=np.nan, status='single_class_or_empty')
+    ranks = rankdata(x, method='average')
+    auc = (ranks[y == 1].sum() - n_positive*(n_positive+1)/2) / (n_positive*n_negative)
+    return dict(estimate=float(auc), status='ok')
 
 
-def summarize_subset(subset, dimension, scope, n_regions, scaler):
-    center, scale = scaler
-    model = fit_logistic(subset[dimension].to_numpy(), subset.presence.to_numpy(), center, scale)
-    records = [dict(method='logistic', outcome='presence', dimension=dimension,
+def summarize_subset(subset, dimension, scope, n_regions):
+    model = compute_auc(subset[dimension].to_numpy(), subset.presence.to_numpy())
+    records = [dict(method='roc_auc', outcome='presence', dimension=dimension,
                     scope=scope, n_regions=n_regions, n_pairs=len(subset),
-                    n_connected=int(subset.presence.sum()), similarity_center=center,
-                    similarity_scale=scale, **model)]
+                    n_connected=int(subset.presence.sum()), **model)]
     selected = subset[subset.presence.eq(1)]
     value, status = correlation(selected[dimension].to_numpy(),
                                 selected.ln_strength.to_numpy())
@@ -168,14 +151,18 @@ def draw_lollipop(data, title, output_path):
     data = data.set_index('dimension').loc[list(DIMENSIONS)].reset_index()
     values = data.estimate.to_numpy(dtype=float)
     finite = values[np.isfinite(values)]
-    logistic = data.method.iloc[0] == 'logistic'
-    minimum_upper = .14 if logistic else .60
-    step = .02 if logistic else .20
+    auc = data.method.iloc[0] == 'roc_auc'
+    minimum_upper = 1.0 if auc else .60
+    step = .10 if auc else .20
     high = max(minimum_upper, float(finite.max()) * 1.12 if finite.size else 0.)
     low = min(0., float(finite.min()) * 1.12 if finite.size else 0.)
     # Keep negative estimates visible and extend limits for larger estimates.
     high = max(minimum_upper, np.ceil((high - 1e-12) / step) * step)
     low = min(0., np.floor((low + 1e-12) / step) * step)
+    if auc:
+        step = .01
+        low, high = .50, .55
+    baseline = .5 if auc else 0.
     fig, ax = plt.subplots(figsize=(7.2, 3.9))
     fig.subplots_adjust(left=.32, right=.94, bottom=.16, top=.70)
     for side in ('left', 'bottom'):
@@ -188,23 +175,25 @@ def draw_lollipop(data, title, output_path):
     ax.set(yticks=y, yticklabels=labels, ylim=(-.6, len(y)-.4), xlim=(low, high))
     ax.set_xticks(np.arange(low, high + step * .01, step))
     from matplotlib.ticker import FormatStrFormatter
-    ax.xaxis.set_major_formatter(FormatStrFormatter('%.2f' if logistic else '%.1f'))
+    ax.xaxis.set_major_formatter(FormatStrFormatter('%.2f' if auc else '%.1f'))
+    if auc:
+        ax.axvline(.5, color='#999999', linewidth=1, linestyle='--', zorder=1)
     if low < 0:
         ax.axvline(0, color='#999999', linewidth=1.2 * plt.rcParams['axes.linewidth'], zorder=1)
     annotations = []
     for yi, value, color in zip(y, values, colors):
         if np.isfinite(value):
-            ax.hlines(yi, 0, value, color=color, linewidth=3, zorder=2)
+            ax.hlines(yi, baseline, value, color=color, linewidth=3, zorder=2)
             ax.scatter(value, yi, s=145, color=color, edgecolor='none', zorder=3)
             annotations.append(ax.annotate(f'{value:.3f}', (value, yi),
-                xytext=(9 if value >= 0 else -9, 0), textcoords='offset points',
-                ha='left' if value >= 0 else 'right', va='center', fontsize=13,
+                xytext=(9 if value >= baseline else -9, 0), textcoords='offset points',
+                ha='left' if value >= baseline else 'right', va='center', fontsize=13,
                 annotation_clip=False))
         else:
             annotations.append(ax.annotate('NA', (0, yi), xytext=(9, 0),
                 textcoords='offset points', va='center', fontsize=13, color='#666666'))
     n = int(data.n_pairs.iloc[0])
-    metric = r'Standardized Logistic coefficient $\beta$' if logistic else r'Pearson $r$ on $\ln(C)$, $C>0$'
+    metric = 'Univariable ROC-AUC' if auc else r'Pearson $r$ on $\ln(C)$, $C>0$'
     fig.text(.60, .91, title, ha='center', va='center', fontsize=18, fontweight='bold')
     fig.text(.60, .81, f'{metric} · n = {n:,}', ha='center', va='center', fontsize=12, color='#808080')
     # Expand only when annotations would extend beyond the plotting area.
@@ -217,6 +206,8 @@ def draw_lollipop(data, title, output_path):
         right_over = any(b.x1 > ax.bbox.x1 for b in boxes)
         if not left_over and not right_over:
             break
+        if auc:
+            raise RuntimeError('AUC labels exceed the fixed 0.50-0.55 axis range.')
         if left_over:
             low -= step
         if right_over:
@@ -226,6 +217,9 @@ def draw_lollipop(data, title, output_path):
     else:
         raise RuntimeError('Lollipop annotations do not fit.')
     fig.savefig(output_path, dpi=600, facecolor='white')
+    matplotlib.rcParams.update({'pdf.fonttype': 42, 'svg.fonttype': 'none'})
+    fig.savefig(Path(output_path).with_suffix('.pdf'), facecolor='white')
+    fig.savefig(Path(output_path).with_suffix('.svg'), facecolor='white')
     plt.close(fig)
 
 
@@ -243,7 +237,7 @@ LABELS = ['Transcriptomic\nsimilarity', 'Spatial\ncloseness',
 
 
 def draw_structure_heatmap(result, outcome, output_path):
-    methods = ['logistic'] if outcome == 'presence' else ['pearson']
+    methods = ['roc_auc'] if outcome == 'presence' else ['pearson']
     columns = [(method, dimension) for method in methods for dimension in DIMENSIONS]
     values = np.full((len(ORDER), len(columns)), np.nan)
     counts = []
@@ -262,10 +256,9 @@ def draw_structure_heatmap(result, outcome, output_path):
     fig.subplots_adjust(left=.24, right=.88, bottom=.16, top=.83)
     cmap = plt.get_cmap('RdBu_r').copy()
     cmap.set_bad('#e7e7e7')
-    mesh = ax.imshow(np.ma.masked_invalid(values), cmap=cmap, vmin=-limit, vmax=limit,
+    mesh = ax.imshow(np.ma.masked_invalid(values), cmap=cmap, vmin=0. if outcome == 'presence' else -limit, vmax=1. if outcome == 'presence' else limit,
                      aspect='auto', interpolation='nearest')
-    column_labels = ([label + rf' ($\beta_{{{symbol}}}$)' for label, symbol in zip(LABELS, ('T', 'S', 'O', 'M'))]
-                     if outcome == 'presence' else LABELS*len(methods))
+    column_labels = LABELS*len(methods)
     ax.set_xticks(np.arange(len(columns)), column_labels)
     ax.set_yticks(np.arange(len(ORDER)), [f'{s}  ($n$={n})' for s, n in zip(ORDER, counts)])
     ax.tick_params(axis='both', length=0, pad=8)
@@ -279,13 +272,13 @@ def draw_structure_heatmap(result, outcome, output_path):
         for j in range(len(columns)):
             value = values[i, j]
             text = f'{value:.3f}' if np.isfinite(value) else 'NA'
-            color = 'white' if np.isfinite(value) and abs(value)/limit > .58 else '#222222'
+            color = 'white' if np.isfinite(value) and (abs(value-.5)*2 if outcome == 'presence' else abs(value)/limit) > .58 else '#222222'
             annotations.append(ax.text(j, i, text, ha='center', va='center', fontsize=10, color=color))
     if outcome == 'presence':
-        title = 'Connection presence: Logistic effects within each structure'
-        ax.text(.5, 1.035, r'Standardized coefficients $\beta$ (univariable)', transform=ax.transAxes,
+        title = 'Connection presence: ROC-AUC within each structure'
+        ax.text(.5, 1.035, 'Univariable ROC-AUC', transform=ax.transAxes,
                 ha='center', va='bottom', fontsize=11)
-        color_label = r'Standardized coefficient $\beta$'
+        color_label = 'ROC-AUC'
     else:
         title = 'Nonzero ln connectivity strength: within each structure'
         ax.text(.5, 1.035, 'Pearson r', transform=ax.transAxes, ha='center', va='bottom', fontsize=12)
@@ -294,11 +287,11 @@ def draw_structure_heatmap(result, outcome, output_path):
     # This axis is a color legend, not a second comparable data panel.
     color_ax = fig.add_axes([.915, .30, .018, .39])
     fig.colorbar(mesh, cax=color_ax, label=color_label)
-    note = ('n = all directed pairs within each structure. Global 109-region z-score per similarity (ddof=0).\n'
-            'Descriptive univariable effects; no independent-pair significance tests.' if outcome == 'presence'
+    note = ('n = all directed pairs within each structure. Higher similarity predicts presence; chance AUC = 0.5.\n'
+            'Descriptive empirical AUC; no independent-pair significance tests.' if outcome == 'presence'
             else 'n = positive directed pairs within each structure. Strength uses natural log ln(C).\n'
                  'Each column retains every eligible pair; no averaging across structures.')
-    fig.text(.03, .035, note + '\nDiagonal excluded. NA = absent structure, constant variable, separation or failed estimation.', fontsize=9)
+    fig.text(.03, .035, note + '\nDiagonal excluded. NA = empty subset or single-class outcome (AUC); constant variable (Pearson).', fontsize=9)
     fig.set_dpi(600)
     fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
@@ -310,6 +303,9 @@ def draw_structure_heatmap(result, outcome, output_path):
         if bbox.x0 < lo[0] or bbox.x1 > hi[0] or bbox.y0 < lo[1] or bbox.y1 > hi[1]:
             raise RuntimeError('Heatmap annotation does not fit its cell.')
     fig.savefig(output_path, dpi=600, facecolor='white')
+    matplotlib.rcParams.update({'pdf.fonttype': 42, 'svg.fonttype': 'none'})
+    fig.savefig(Path(output_path).with_suffix('.pdf'), facecolor='white')
+    fig.savefig(Path(output_path).with_suffix('.svg'), facecolor='white')
     plt.close(fig)
 
 
@@ -318,7 +314,6 @@ def run(connectivity_path, similarity_paths, config_path, tree_path, mapping_pat
         raise ValueError('Specify all four similarity matrices.')
     pairs, mapping = prepare_pairs(connectivity_path, similarity_paths,
                                     config_path, tree_path, mapping_path, 109)
-    scalers = {d: (float(pairs[d].mean()), float(pairs[d].std(ddof=0))) for d in DIMENSIONS}
     scopes = [('ALL', pairs, 109)]
     for structure in ORDER:
         subset = pairs[pairs.within_structure & pairs.source_structure.eq(structure)]
@@ -328,23 +323,23 @@ def run(connectivity_path, similarity_paths, config_path, tree_path, mapping_pat
     records = []
     for scope, subset, n_regions in scopes:
         for dimension in DIMENSIONS:
-            records.extend(summarize_subset(subset, dimension, scope, n_regions, scalers[dimension]))
+            records.extend(summarize_subset(subset, dimension, scope, n_regions))
     result = pd.DataFrame(records)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     overall = result[result.scope.eq('ALL')]
-    for method, outcome in [('logistic', 'presence'), ('pearson', 'ln_strength')]:
+    for method, outcome in [('roc_auc', 'presence'), ('pearson', 'ln_strength')]:
         data = overall[overall.method.eq(method)].set_index('dimension').loc[list(DIMENSIONS)].reset_index()
-        title = 'Connection presence' if method == 'logistic' else 'Connection strength'
+        title = 'Connection presence' if method == 'roc_auc' else 'Connection strength'
         draw_lollipop(data, title, output_dir/f'{method}_all_{outcome}_109.png')
-    draw_structure_heatmap(result, 'presence', output_dir/'structures_logistic_presence_109.png')
+    draw_structure_heatmap(result, 'presence', output_dir/'structures_roc_auc_presence_109.png')
     draw_structure_heatmap(result, 'ln_strength', output_dir/'structures_ln_strength_109.png')
+    result.to_csv(output_dir/'summary_109.csv', index=False)
     print(result.to_string(index=False))
     return result, pairs, mapping
 
 
 def main():
-    # 用户本次指定的spatial closeness版本；只导出600 DPI PNG。
     connectivity_path = Path('/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/connectivity/connectivity_bilateral_sum_filtered_1_109x109.csv')
     similarity_paths = {
         'transcriptomic': Path('/home/csy/TranscriptomicConnectome/data/matrix/Zhuang-ABCA/genetic/brain_region_correlation_1_109x109.csv'),
@@ -356,11 +351,10 @@ def main():
     tree_path = Path('/home/csy/TranscriptomicConnectome/project/pylib-main/anatomy/resources/tree.json')
     output_dir = Path('/home/csy/TranscriptomicConnectome/pics/Zhuang-ABCA/logistic_ln_compact/four_dimensions_109')
     mapping_path = None
-    # 无解剖文件时将config_path和tree_path都设为None，显式配置随附分组表：
+    # To use an exported mapping, set both config_path and tree_path to None.
     # mapping_path = Path('/home/csy/TranscriptomicConnectome/scripts/13structural/region_mapping.csv')
     run(connectivity_path, similarity_paths, config_path, tree_path, mapping_path, output_dir)
 
 
 if __name__ == '__main__':
     main()
-

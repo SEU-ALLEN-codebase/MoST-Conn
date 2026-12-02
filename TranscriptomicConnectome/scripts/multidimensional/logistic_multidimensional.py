@@ -317,8 +317,6 @@ def plot_oof_auc(folder):
     folder = Path(folder)
     repeat_table = pd.read_csv(folder/'repeat_metrics.csv')
     variants = ['intercept_only'] + ['only_'+f for f in ORDER] + ['full']
-    names = ['Intercept only'] + [LABELS[f] for f in ORDER] + ['All four']
-    colors = ['#949CA8'] + [COLORS[f] for f in ORDER] + ['#333333']
     auc_table = repeat_table.loc[repeat_table.variant.isin(variants),
                                  ['seed', 'variant', 'AUC']].copy()
     auc_table.to_csv(folder/'oof_auc_by_repeat.csv', index=False)
@@ -326,13 +324,17 @@ def plot_oof_auc(folder):
         ['mean', 'std', 'min', 'max']).reindex(variants)
     auc_summary.to_csv(folder/'oof_auc_summary.csv')
 
+    # Hide the baseline only in this figure; keep all original CSV results.
+    plot_variants = ['only_'+f for f in ORDER] + ['full']
+    names = [LABELS[f] for f in ORDER] + ['All four']
+    colors = [COLORS[f] for f in ORDER] + ['#333333']
     style = {'font.family': 'DejaVu Sans', 'font.size': 9,
              'axes.labelsize': 10, 'axes.titlesize': 11,
              'pdf.fonttype': 42, 'svg.fonttype': 'none'}
     with plt.rc_context(style):
         fig, ax = plt.subplots(figsize=(7.1, 4.4))
         fig.subplots_adjust(left=.25, right=.96, bottom=.27, top=.86)
-        for k, (variant, color) in enumerate(zip(variants, colors)):
+        for k, (variant, color) in enumerate(zip(plot_variants, colors)):
             values = auc_table.loc[auc_table.variant.eq(variant), 'AUC'].to_numpy(float)
             values = values[np.isfinite(values)]
             if len(values):
@@ -347,14 +349,18 @@ def plot_oof_auc(folder):
         ax.axvline(.5, color='#999999', lw=.9, ls='--', zorder=0)
         ax.set(yticks=range(len(names)), yticklabels=names,
                xlabel='OOF ROC-AUC (higher is better)', title='Connection existence')
-        ax.invert_yaxis()
+        ax.set_ylim(len(names)-1 + .4, -.4)
         ax.spines[['top', 'right']].set_visible(False)
         ax.spines['bottom'].set_linewidth(1.2)  # 横轴线条
         ax.spines['left'].set_linewidth(1.2)    # 纵轴线条
-        ax.margins(x=.13)
-        # Reserve enough space for the larger labels on the right.
-        left, right = ax.get_xlim()
-        ax.set_xlim(left, right + .10 * (right - left))
+        # Set tight limits from displayed observations, not the hidden baseline.
+        shown = auc_table.loc[auc_table.variant.isin(plot_variants), 'AUC'].to_numpy(float)
+        shown = shown[np.isfinite(shown)]
+        if shown.size:
+            lo, hi = float(shown.min()), float(shown.max())
+            lo, hi = min(lo, .5), max(hi, .5)  # retain chance-level reference
+            span = max(hi-lo, .001)
+            ax.set_xlim(lo-.06*span, hi+.23*span)  # room for mean labels
         from matplotlib.lines import Line2D
         handles = [
             Line2D([], [], marker='o', linestyle='None', color='#555555',
